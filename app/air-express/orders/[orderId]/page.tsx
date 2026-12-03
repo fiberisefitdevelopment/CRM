@@ -18,6 +18,21 @@ import {
   updateAirExpressDelivery,
   updateAirExpressPickup,
 } from '@/lib/airExpressApi'
+import {
+  airExpressAddress,
+  airExpressAmount,
+  airExpressAwb,
+  airExpressCourier,
+  airExpressCustomerName,
+  airExpressEmail,
+  airExpressPhone,
+  airExpressProducts,
+  airExpressRemark,
+  airExpressShipment,
+  airExpressStatus,
+  formatAirExpressDate,
+  formatAirExpressInr,
+} from '@/lib/airExpressOrderView'
 
 export default function AirExpressOrderDetailPage() {
   const params = useParams()
@@ -44,18 +59,19 @@ export default function AirExpressOrderDetailPage() {
     try {
       const data = await fetchAirExpressOrder(orderId)
       const resolved = (data as any)?.data || data
+      const address = airExpressAddress(resolved)
       setOrder(resolved)
-      setPickupLocation(resolved?.pickup_location || '')
+      setPickupLocation(airExpressShipment(resolved)?.pickup_location || resolved?.pickup_location || '')
       setDeliveryForm({
-        shipping_customer_name: resolved?.billing_customer_name || '',
-        shipping_phone: String(resolved?.billing_phone || ''),
-        shipping_address: resolved?.billing_address || '',
-        shipping_address_2: resolved?.billing_address_2 || '',
-        shipping_city: resolved?.billing_city || '',
-        shipping_state: resolved?.billing_state || '',
-        shipping_country: resolved?.billing_country || 'India',
-        shipping_pincode: String(resolved?.billing_pincode || ''),
-        shipping_email: resolved?.billing_email || '',
+        shipping_customer_name: airExpressCustomerName(resolved),
+        shipping_phone: airExpressPhone(resolved),
+        shipping_address: address.line1,
+        shipping_address_2: address.line2,
+        shipping_city: address.city,
+        shipping_state: address.state,
+        shipping_country: address.country || 'India',
+        shipping_pincode: address.pincode,
+        shipping_email: airExpressEmail(resolved),
       })
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load order')
@@ -96,7 +112,10 @@ export default function AirExpressOrderDetailPage() {
     }
   }
 
-  const shipment = order?.shipment || order?.shipments?.[0]
+  const shipment = airExpressShipment(order)
+  const address = order ? airExpressAddress(order) : null
+  const products = order ? airExpressProducts(order) : []
+  const remark = order ? airExpressRemark(order) : ''
 
   return (
     <AirExpressShell title="Order Details" subtitle={orderId}>
@@ -121,29 +140,38 @@ export default function AirExpressOrderDetailPage() {
             }
           >
             <div className="flex flex-wrap items-center gap-3">
-              <AirExpressStatusBadge status={shipment?.status || order?.status} />
+              <AirExpressStatusBadge status={airExpressStatus(order)} />
               <span className="text-sm" style={{ color: 'var(--foreground-muted)' }}>
-                Payment: {order?.payment_method || '—'}
+                Payment: {order?.payment_method || '—'} · {formatAirExpressInr(airExpressAmount(order))}
+              </span>
+              <span className="text-sm" style={{ color: 'var(--foreground-muted)' }}>
+                Courier: {airExpressCourier(order) || '—'}
               </span>
               <span className="text-sm font-mono" style={{ color: 'var(--foreground-muted)' }}>
-                Shipment: {shipment?.shipment_id || shipment?.id || '—'}
+                AWB: {airExpressAwb(order) || '—'}
               </span>
-              <span className="text-sm font-mono" style={{ color: 'var(--foreground-muted)' }}>
-                AWB: {shipment?.awb || order?.awb_code || '—'}
+              <span className="text-sm" style={{ color: 'var(--foreground-muted)' }}>
+                Booked {formatAirExpressDate(order?.order_date || order?.created_at)}
               </span>
             </div>
+            {remark ? (
+              <p className="text-sm mt-3" style={{ color: 'var(--foreground-muted)' }}>
+                {remark}
+              </p>
+            ) : null}
           </AirExpressSection>
 
           <AirExpressSection title="Customer">
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               {[
-                ['Name', order?.billing_customer_name],
-                ['Phone', order?.billing_phone],
-                ['Email', order?.billing_email],
-                ['Address', order?.billing_address],
-                ['City', order?.billing_city],
-                ['State', order?.billing_state],
-                ['Pincode', order?.billing_pincode],
+                ['Name', airExpressCustomerName(order)],
+                ['Phone', airExpressPhone(order)],
+                ['Email', airExpressEmail(order)],
+                ['Address', [address?.line1, address?.line2].filter(Boolean).join(', ')],
+                ['City', address?.city],
+                ['State', address?.state],
+                ['Pincode', address?.pincode],
+                ['Pickup', shipment?.pickup_location],
               ].map(([label, value]) => (
                 <div key={String(label)}>
                   <dt className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--foreground-muted)' }}>
@@ -155,12 +183,13 @@ export default function AirExpressOrderDetailPage() {
             </dl>
           </AirExpressSection>
 
-          {Array.isArray(order?.order_items) && order.order_items.length > 0 && (
+          {products.length > 0 && (
             <AirExpressSection title="Items">
               <div className="space-y-2">
-                {order.order_items.map((item: any, i: number) => (
+                {products.map((item, i) => (
                   <div key={i} className="crm-card p-3 text-sm" style={{ borderColor: 'var(--border)' }}>
-                    {item.name} · SKU {item.sku} · {item.units} × ₹{item.selling_price}
+                    {item.name}
+                    {item.sku ? ` · SKU ${item.sku}` : ''} · {item.quantity} × {formatAirExpressInr(item.price)}
                   </div>
                 ))}
               </div>

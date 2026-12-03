@@ -116,15 +116,32 @@ function addRowToIndex(index: ShipwayMatchIndex, row: ShipwayListOrder) {
   }
 }
 
+function extractShipwayRows(resp: any): ShipwayListOrder[] {
+  if (!resp) return []
+  if (Array.isArray(resp)) return resp
+  if (Array.isArray(resp.message)) return resp.message
+  if (Array.isArray(resp.orders)) return resp.orders
+  if (Array.isArray(resp.data)) return resp.data
+  return []
+}
+
 async function fetchAllShipwayOrders(): Promise<ShipwayListOrder[]> {
   const all: ShipwayListOrder[] = []
   for (let page = 1; page <= 50; page++) {
     const resp = await listShipwayOrders(page)
-    const msg = resp?.message
-    if (!msg || typeof msg === 'string') break
-    if (!Array.isArray(msg) || msg.length === 0) break
-    all.push(...msg)
-    if (msg.length < 25) break
+    const rows = extractShipwayRows(resp)
+    if (!rows.length) {
+      if (page === 1) {
+        const msg = typeof resp?.message === 'string' ? resp.message : resp?.error
+        console.warn(
+          '⚠️ Shipway getorders returned no rows.',
+          msg ? String(msg).slice(0, 240) : 'Check SHIPWAY_EMAIL and SHIPWAY_LICENSE_KEY.',
+        )
+      }
+      break
+    }
+    all.push(...rows)
+    if (rows.length < 25) break
   }
   return all
 }

@@ -20,7 +20,7 @@ export function ChartSection({ title, data, type = 'line', loading }: ChartSecti
   }
 
   const chartConfig = {
-    stroke: '#667eea',
+    stroke: '#171717',
     fill: 'url(#colorGradient)',
   }
 
@@ -32,8 +32,8 @@ export function ChartSection({ title, data, type = 'line', loading }: ChartSecti
           <LineChart data={data}>
             <defs>
               <linearGradient id="colorGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#667eea" stopOpacity={0.3} />
-                <stop offset="95%" stopColor="#667eea" stopOpacity={0} />
+                <stop offset="5%" stopColor="#171717" stopOpacity={0.3} />
+                <stop offset="95%" stopColor="#171717" stopOpacity={0} />
               </linearGradient>
             </defs>
             <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
@@ -47,8 +47,8 @@ export function ChartSection({ title, data, type = 'line', loading }: ChartSecti
                 color: '#fff',
               }}
             />
-            <Area type="monotone" dataKey="value" stroke="#667eea" fill="url(#colorGradient)" />
-            <Line type="monotone" dataKey="value" stroke="#667eea" strokeWidth={2} dot={false} />
+            <Area type="monotone" dataKey="value" stroke="#171717" fill="url(#colorGradient)" />
+            <Line type="monotone" dataKey="value" stroke="#171717" strokeWidth={2} dot={false} />
           </LineChart>
         ) : type === 'bar' ? (
           <BarChart data={data}>
@@ -63,14 +63,14 @@ export function ChartSection({ title, data, type = 'line', loading }: ChartSecti
                 color: '#fff',
               }}
             />
-            <Bar dataKey="value" fill="#667eea" radius={[8, 8, 0, 0]} />
+            <Bar dataKey="value" fill="#171717" radius={[8, 8, 0, 0]} />
           </BarChart>
         ) : (
           <AreaChart data={data}>
             <defs>
               <linearGradient id="colorGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor="#667eea" stopOpacity={0.3} />
-                <stop offset="95%" stopColor="#667eea" stopOpacity={0} />
+                <stop offset="5%" stopColor="#171717" stopOpacity={0.3} />
+                <stop offset="95%" stopColor="#171717" stopOpacity={0} />
               </linearGradient>
             </defs>
             <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
@@ -84,7 +84,7 @@ export function ChartSection({ title, data, type = 'line', loading }: ChartSecti
                 color: '#fff',
               }}
             />
-            <Area type="monotone" dataKey="value" stroke="#667eea" fill="url(#colorGradient)" />
+            <Area type="monotone" dataKey="value" stroke="#171717" fill="url(#colorGradient)" />
           </AreaChart>
         )}
       </ResponsiveContainer>

@@ -3,26 +3,11 @@
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
-import {
-  Package,
-  PackagePlus,
-  Upload,
-  Truck,
-  Users,
-  MapPin,
-  FileText,
-  Search,
-} from 'lucide-react'
+import { Package, PackagePlus } from 'lucide-react'
 
 const tabs = [
   { label: 'Orders', href: '/air-express/orders', icon: Package },
   { label: 'Create Order', href: '/air-express/create-order', icon: PackagePlus },
-  { label: 'Bulk Import', href: '/air-express/bulk-import', icon: Upload },
-  { label: 'Shipments', href: '/air-express/shipments', icon: Truck },
-  { label: 'Couriers & AWB', href: '/air-express/couriers', icon: Users },
-  { label: 'Pickups', href: '/air-express/pickups', icon: MapPin },
-  { label: 'Documents', href: '/air-express/documents', icon: FileText },
-  { label: 'Tracking', href: '/air-express/tracking', icon: Search },
 ]
 
 export function SubNav() {

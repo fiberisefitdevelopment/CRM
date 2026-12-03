@@ -39,8 +39,21 @@ module.exports = {
           blue:       "var(--accent-blue)",
         },
         primary: {
-          DEFAULT:    "#7C3AED",
+          DEFAULT:    "#171717",
           foreground: "#FFFFFF",
+        },
+        purple: {
+          50:  "#FAFAFA",
+          100: "#F5F5F5",
+          200: "#E5E5E5",
+          300: "#D4D4D4",
+          400: "#525252",
+          500: "#404040",
+          600: "#171717",
+          700: "#0A0A0A",
+          800: "#171717",
+          900: "#0A0A0A",
+          950: "#0A0A0A",
         },
         secondary: {
           DEFAULT:    "var(--card-elevated)",
@@ -63,7 +76,7 @@ module.exports = {
           border: "var(--topbar-border)",
         },
         // Direct color palette
-        "fiberise-purple": "#7C3AED",
+        "fiberise-purple": "#171717",
         "fiberise-blue":   "#2563EB",
       },
       borderRadius: {
@@ -85,9 +98,9 @@ module.exports = {
       boxShadow: {
         "card":     "0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04)",
         "card-lg":  "0 4px 16px rgba(0,0,0,0.10), 0 2px 4px rgba(0,0,0,0.06)",
-        "purple":   "0 4px 16px rgba(124, 58, 237, 0.20)",
-        "purple-lg":"0 8px 32px rgba(124, 58, 237, 0.30)",
-        "glow":     "0 0 24px rgba(124, 58, 237, 0.25)",
+        "purple":   "0 4px 16px rgba(0, 0, 0, 0.12)",
+        "purple-lg":"0 8px 32px rgba(0, 0, 0, 0.16)",
+        "glow":     "0 0 24px rgba(0, 0, 0, 0.12)",
       },
       keyframes: {
         "fade-in": {

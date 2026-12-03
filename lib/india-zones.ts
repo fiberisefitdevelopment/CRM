@@ -73,7 +73,7 @@ export const PROVINCE_ALIASES: Record<string, string> = {
 }
 
 export const ZONE_COLORS: Record<IndiaZone, string> = {
-  'North':      '#7C3AED',   // Purple
+  'North':      '#404040',   // Charcoal
   'South':      '#059669',   // Green
   'East':       '#2563EB',   // Blue
   'West':       '#D97706',   // Amber
@@ -82,7 +82,7 @@ export const ZONE_COLORS: Record<IndiaZone, string> = {
 }
 
 export const ZONE_LIGHT_COLORS: Record<IndiaZone, string> = {
-  'North':      'rgba(124,58,237,0.15)',
+  'North':      'rgba(0,0,0,0.08)',
   'South':      'rgba(5,150,105,0.15)',
   'East':       'rgba(37,99,235,0.15)',
   'West':       'rgba(217,119,6,0.15)',

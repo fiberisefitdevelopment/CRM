@@ -133,7 +133,7 @@ export default function AirExpressShipmentsPage() {
                       <td>
                         <AirExpressStatusBadge status={s.status} />
                       </td>
-                      <td>{s.courier_name || '—'}</td>
+                      <td>{s.courier || s.courier_name || '—'}</td>
                       <td className="text-right space-x-3">
                         <Link
                           href={`/air-express/shipments/${encodeURIComponent(String(shipmentId))}`}

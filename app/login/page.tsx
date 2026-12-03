@@ -57,70 +57,76 @@ export default function LoginPage() {
 
   if (authLoading || user) {
     return (
-      <div className="min-h-screen w-full bg-theme flex items-center justify-center">
-        <Loader2 className="w-8 h-8 text-purple-500 animate-spin" />
+      <div className="min-h-screen w-full bg-white flex items-center justify-center">
+        <Loader2 className="w-6 h-6 text-neutral-900 animate-spin" />
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen w-full bg-theme text-theme flex items-center justify-center p-4 relative overflow-hidden select-none">
-      <div className="absolute top-[-20%] left-[-10%] w-[60%] h-[60%] rounded-full bg-purple-600/10 blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-[-20%] right-[-10%] w-[60%] h-[60%] rounded-full bg-pink-600/5 blur-[120px] pointer-events-none" />
-
-      <div className="w-full max-w-md z-10">
-        <div className="text-center mb-8 animate-fade-in">
-          <div className="inline-flex items-center justify-center mb-5">
-            <div className="relative">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-purple-600 to-blue-600 flex items-center justify-center shadow-2xl shadow-purple-500/30">
-                <svg viewBox="0 0 32 32" className="w-9 h-9" fill="none">
-                  <path d="M8 24 L16 8 L24 24" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
-                  <path d="M11 19 L21 19" stroke="white" strokeWidth="2.5" strokeLinecap="round"/>
-                  <circle cx="16" cy="8" r="2.5" fill="white"/>
-                </svg>
-              </div>
-              <span
-                className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-emerald-500 rounded-full border-2"
-                style={{ borderColor: 'var(--background)' }}
-              />
-            </div>
+    <div className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-2 bg-white text-neutral-900">
+      <section className="relative flex flex-col justify-between bg-neutral-950 px-8 py-10 sm:px-12 lg:px-16 lg:py-14 min-h-[280px] lg:min-h-screen" style={{ color: '#ffffff' }}>
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-white text-neutral-950 flex items-center justify-center">
+            <svg viewBox="0 0 32 32" className="w-6 h-6" fill="none" aria-hidden>
+              <path d="M8 24 L16 8 L24 24" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+              <path d="M11 19 L21 19" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/>
+              <circle cx="16" cy="8" r="2.5" fill="currentColor"/>
+            </svg>
           </div>
-          <h1 className="text-3xl font-extrabold tracking-tight heading-gradient mb-1">
-            Fiberise Fit
+          <span className="text-sm font-semibold tracking-tight">Fiberise Fit</span>
+        </div>
+
+        <div className="max-w-md py-10 lg:py-0">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] mb-4" style={{ color: 'rgba(255,255,255,0.5)' }}>
+            Operations
+          </p>
+          <h1 className="text-4xl sm:text-5xl font-semibold tracking-tight leading-[1.05]">
+            Orders, shipping, and care in one place.
           </h1>
-          <p className="text-muted text-xs font-semibold uppercase tracking-widest">
-            Secure Administrator Access
+          <p className="mt-5 text-sm leading-relaxed max-w-sm" style={{ color: 'rgba(255,255,255,0.62)' }}>
+            Sign in to manage fulfillment, confirm COD, and follow every shipment from booking to delivery.
           </p>
         </div>
 
-        <div className="crm-card p-6 lg:p-8 shadow-2xl animate-scale-up">
+        <p className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>Authorized personnel only</p>
+      </section>
+
+      <section className="flex items-center justify-center px-6 py-12 sm:px-10 bg-white">
+        <div className="w-full max-w-[400px]">
+          <h2 className="text-2xl font-semibold tracking-tight">Sign in</h2>
+          <p className="mt-2 text-sm text-neutral-500">
+            Use your administrator email and password.
+          </p>
+
           {error && (
-            <div className="mb-5 p-4 rounded-xl border border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-300 text-xs font-semibold flex items-start gap-2.5 animate-slide-down">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-500 dark:text-red-400" />
+            <div className="mt-6 p-3.5 rounded-xl border border-red-200 bg-red-50 text-red-700 text-sm flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
 
           {success && (
-            <div className="mb-5 p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-start gap-2.5 animate-slide-down">
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+            <div className="mt-6 p-3.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-sm flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{success}</span>
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] text-muted font-bold uppercase tracking-wider ml-1">
-                Administrator Email
+          <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+            <div className="flex flex-col gap-2">
+              <label htmlFor="email" className="text-sm font-medium text-neutral-800">
+                Email
               </label>
               <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted opacity-60" />
+                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
                 <input
+                  id="email"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="admin@fiberisefit.com"
-                  className="crm-input w-full pl-10 pr-4 py-3 text-sm"
+                  className="w-full h-12 pl-11 pr-4 rounded-xl border border-neutral-200 bg-neutral-50 text-sm text-neutral-900 placeholder:text-neutral-400 outline-none focus:border-neutral-900 focus:bg-white focus:ring-4 focus:ring-neutral-900/5"
                   required
                   disabled={loading}
                   autoComplete="email"
@@ -128,18 +134,19 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] text-muted font-bold uppercase tracking-wider ml-1">
+            <div className="flex flex-col gap-2">
+              <label htmlFor="password" className="text-sm font-medium text-neutral-800">
                 Password
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted opacity-60" />
+                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
                 <input
+                  id="password"
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="crm-input w-full pl-10 pr-10 py-3 text-sm"
+                  placeholder="Enter your password"
+                  className="w-full h-12 pl-11 pr-11 rounded-xl border border-neutral-200 bg-neutral-50 text-sm text-neutral-900 placeholder:text-neutral-400 outline-none focus:border-neutral-900 focus:bg-white focus:ring-4 focus:ring-neutral-900/5"
                   required
                   disabled={loading}
                   autoComplete="current-password"
@@ -147,8 +154,9 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-theme transition-colors"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-900"
                   disabled={loading}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -158,25 +166,26 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="btn-primary w-full inline-flex items-center justify-center gap-2 px-4 py-3.5 text-sm active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+              className="w-full h-12 rounded-xl bg-neutral-950 text-sm font-medium hover:bg-black disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
+              style={{ color: '#ffffff' }}
             >
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Verifying Credentials...
+                  Verifying
                 </>
               ) : (
-                'Sign In to Dashboard'
+                'Sign in'
               )}
             </button>
           </form>
-        </div>
 
-        <div className="text-center mt-8 text-[10px] text-muted opacity-70 font-semibold tracking-wider uppercase animate-fade-in flex items-center justify-center gap-1.5 select-none">
-          <ShieldAlert className="w-3.5 h-3.5" />
-          Authorized personnel only • JWT secured
+          <p className="mt-8 flex items-center gap-2 text-xs text-neutral-400">
+            <ShieldAlert className="w-3.5 h-3.5" />
+            JWT secured session
+          </p>
         </div>
-      </div>
+      </section>
     </div>
   )
 }

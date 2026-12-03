@@ -28,9 +28,13 @@ import {
 } from '@/src/utils/cloneOrders'
 import { pickFirstRealPhone } from '@/src/utils/orderPhone'
 import type { AirExpressMatchIndex } from '@/src/services/orders/airExpressOrderMatch'
-import { enrichOrderWithAirExpress } from '@/src/services/orders/airExpressOrderMatch'
+import {
+  enrichOrderWithAirExpress,
+  loadAirExpressMatchIndex,
+} from '@/src/services/orders/airExpressOrderMatch'
 import {
   enrichOrderWithShipway,
+  loadShipwayMatchIndex,
   type ShipwayMatchIndex,
 } from '@/src/services/orders/shipwayOrderMatch'
 import { orderTrailUsesAirExpress } from '@/src/utils/airExpressOrder'
@@ -84,6 +88,46 @@ function persistToDisk(orders: any[]) {
 export function getCachedOrders() {
   if (!cachedOrders || cachedOrders.length === 0) hydrateFromDisk()
   return cachedOrders
+}
+
+/**
+ * Write Air Express and Shipway courier status onto order rows.
+ * The orders cache otherwise only has Shiprocket, so Air Express shipments
+ * stay "Not Shipped" until this runs.
+ */
+export async function stampLiveLogisticsOntoOrders(orders: any[]): Promise<any[]> {
+  const [ae, sw] = await Promise.all([
+    loadAirExpressMatchIndex({ force: true }).catch((e) => {
+      console.warn('⚠️ Air Express status sync skipped:', (e as Error)?.message || e)
+      return null
+    }),
+    loadShipwayMatchIndex({ force: true }).catch((e) => {
+      console.warn('⚠️ Shipway status sync skipped:', (e as Error)?.message || e)
+      return null
+    }),
+  ])
+
+  if (!ae?.logisticsByKey.size && !sw?.logisticsByKey.size) return orders
+
+  let airExpress = 0
+  let shipway = 0
+  const stamped = orders.map((order) => {
+    let row = order
+    if (ae?.logisticsByKey.size) {
+      const next = enrichOrderWithAirExpress(row, ae)
+      if (next.airExpressOrderId && !row.airExpressOrderId) airExpress++
+      row = next
+    }
+    if (sw?.logisticsByKey.size) {
+      const next = enrichOrderWithShipway(row, sw)
+      if (next.logistics === 'shipway' && row.logistics !== 'shipway') shipway++
+      row = next
+    }
+    return row
+  })
+
+  console.log(`📦 Courier status written onto orders — Air Express ${airExpress}, Shipway ${shipway}`)
+  return stamped
 }
 
 export function setCachedOrders(orders: any[], expiresAt: number) {
@@ -478,19 +522,15 @@ export function getCachedOrdersFiltered(
 
   // 1. Tab Filtering
   if (tab !== 'all' && tab !== 'test_orders') {
-    const now = Date.now()
     list = list.filter((o) => {
       const isCancelled = isOrderCancelled(o)
       if (tab === 'cancelled') return isCancelled
       if (isCancelled) return false
 
       if (tab === 'new') {
-        if (!o.fulfillment_status || o.fulfillment_status === 'unfulfilled') {
-          const ageInMs = now - new Date(o.created_at).getTime()
-          const ageInDays = ageInMs / (1000 * 60 * 60 * 24)
-          return ageInDays <= 2
-        }
-        return false
+        const awb = String(o.fulfillments?.[0]?.tracking_number || '').trim()
+        if (awb) return false
+        return !o.fulfillment_status || o.fulfillment_status === 'unfulfilled'
       }
 
       if (tab === 'ready_to_ship') {
@@ -766,11 +806,54 @@ export type OrderStatusDeliveryFilter =
   | 'cod_not_confirmed'
 
 export interface OrderStatusListFilters extends OrderFilters {
-  deliveryStatus?: OrderStatusDeliveryFilter
+  /** One status, or several joined with a comma. */
+  deliveryStatus?: string
   fulfillmentStatusUi?: string
   paymentStatusUi?: string
   /** When set, only these order ids stay in the list. Summary cards stay unfiltered. */
   utmOrderIds?: Set<string>
+}
+
+const FILTER_JOIN = '\u001f'
+
+/** Split a single filter value or a comma / unit-separator list. Empty means "all". */
+function splitMultiFilter(raw?: string | null): string[] {
+  if (!raw || raw === 'all') return []
+  const parts = raw.includes(FILTER_JOIN) ? raw.split(FILTER_JOIN) : raw.split(',')
+  return parts.map((part) => part.trim()).filter((part) => part && part !== 'all')
+}
+
+function matchesDeliveryKey(
+  key: string,
+  ctx: {
+    order: any
+    live: any
+    relatedClones: any[]
+    status: string
+    activeRto: boolean
+    airExpressIndex?: AirExpressMatchIndex | null
+  },
+): boolean {
+  const { order, live, relatedClones, status, activeRto, airExpressIndex } = ctx
+  if (key === 'delivered') return isShiprocketDeliveredStatus(live)
+  if (key === 'not_delivered') return !isShiprocketDeliveredStatus(live)
+  if (key === 'in_transit') return isShiprocketInTransitStatus(live)
+  if (key === 'out_for_delivery') return status === 'out_for_delivery'
+  if (key === 'rto') return activeRto
+  if (key === 'rto_delivered') return isRtoDeliveredForAnalytics(live)
+  if (key === 'cancelled') return isOrderCancelled(live)
+  if (key === 'not_shipped') return isNotShippedBucket(order, live, relatedClones, airExpressIndex)
+  if (key === 'ready_for_pickup') {
+    return (
+      !isOrderCancelled(live) &&
+      (isReadyForPickupStatus(live) ||
+        isAirExpressBookedAwaitingPickup(order, live, relatedClones, airExpressIndex))
+    )
+  }
+  if (key === 'delayed') return !isOrderCancelled(live) && !activeRto && isOrderDelayed(live)
+  if (key === 'cod_not_confirmed') return isCodNotConfirmed(order, live)
+  if (key === 'rto_alerts') return activeRto || buildAlerts(live).length > 0
+  return false
 }
 
 function orderPrice(order: any): number {
@@ -879,9 +962,10 @@ export function getOrderStatusPaginated(
     return !(parentBase && byClean.has(parentBase))
   })
 
-  const deliveryStatus = filters.deliveryStatus || 'all'
-  const paymentStatus = filters.paymentStatusUi || 'all'
-  const fulfillmentStatus = filters.fulfillmentStatusUi || 'all'
+  const deliveryKeys = splitMultiFilter(filters.deliveryStatus)
+  const paymentKeys = splitMultiFilter(filters.paymentStatusUi)
+  const fulfillmentKeys = splitMultiFilter(filters.fulfillmentStatusUi)
+  const courierKeys = splitMultiFilter(filters.courier)
 
   const matchesRow = (o: any) => {
     const relatedClones = clonesByParent.get(cleanOrderName(o.name)) || []
@@ -906,56 +990,26 @@ export function getOrderStatusPaginated(
     ) {
       return false
     }
-    if (filters.courier && filters.courier !== 'all' && company !== filters.courier) return false
+    if (courierKeys.length && !courierKeys.includes(company)) return false
     if (filters.utmOrderIds && !filters.utmOrderIds.has(String(o.id))) return false
-    if (paymentStatus !== 'all' && pay.toLowerCase() !== paymentStatus) return false
-    if (fulfillmentStatus !== 'all' && status !== fulfillmentStatus) return false
+    if (paymentKeys.length && !paymentKeys.includes(pay.toLowerCase())) return false
+    if (fulfillmentKeys.length && !fulfillmentKeys.includes(status)) return false
 
-    if (deliveryStatus === 'delivered' && !isShiprocketDeliveredStatus(live)) return false
-    if (deliveryStatus === 'not_delivered' && isShiprocketDeliveredStatus(live)) return false
-    if (deliveryStatus === 'in_transit' && !isShiprocketInTransitStatus(live)) return false
-    if (deliveryStatus === 'out_for_delivery' && status !== 'out_for_delivery') return false
-    if (deliveryStatus === 'rto' && !activeRto) return false
-    if (deliveryStatus === 'rto_delivered' && !isRtoDeliveredForAnalytics(live)) return false
-    if (deliveryStatus === 'cancelled' && !isOrderCancelled(live)) return false
-    if (
-      deliveryStatus === 'not_shipped' &&
-      !isNotShippedBucket(o, live, relatedClones, filters.airExpressIndex)
-    ) {
-      return false
-    }
-    if (
-      deliveryStatus === 'ready_for_pickup' &&
-      (isOrderCancelled(live) ||
-        !(
-          isReadyForPickupStatus(live) ||
-          isAirExpressBookedAwaitingPickup(o, live, relatedClones, filters.airExpressIndex)
-        ))
-    ) {
-      return false
-    }
-    // Delayed First: in-pipeline past ETD only — never open RTO (parent or clone)
-    if (
-      deliveryStatus === 'delayed' &&
-      (isOrderCancelled(live) || activeRto || !isOrderDelayed(live))
-    ) {
-      return false
-    }
-    if (deliveryStatus === 'cod_not_confirmed' && !isCodNotConfirmed(o, live)) return false
-    if (
-      deliveryStatus === 'rto_alerts' &&
-      !activeRto &&
-      buildAlerts(live).length === 0
-    ) {
-      return false
-    }
-    if (
-      deliveryStatus !== 'all' &&
-      deliveryStatus !== 'cancelled' &&
-      deliveryStatus !== 'cod_not_confirmed' &&
-      isOrderCancelled(live)
-    ) {
-      return false
+    if (deliveryKeys.length) {
+      const matchesDelivery = deliveryKeys.some((key) =>
+        matchesDeliveryKey(key, {
+          order: o,
+          live,
+          relatedClones,
+          status,
+          activeRto,
+          airExpressIndex: filters.airExpressIndex,
+        }),
+      )
+      if (!matchesDelivery) return false
+      const keepCancelled =
+        deliveryKeys.includes('cancelled') || deliveryKeys.includes('cod_not_confirmed')
+      if (!keepCancelled && isOrderCancelled(live)) return false
     }
     return true
   }
@@ -982,9 +1036,9 @@ export function getOrderStatusPaginated(
     ) {
       return false
     }
-    if (filters.courier && filters.courier !== 'all' && company !== filters.courier) return false
-    if (paymentStatus !== 'all' && pay.toLowerCase() !== paymentStatus) return false
-    if (fulfillmentStatus !== 'all' && status !== fulfillmentStatus) return false
+    if (courierKeys.length && !courierKeys.includes(company)) return false
+    if (paymentKeys.length && !paymentKeys.includes(pay.toLowerCase())) return false
+    if (fulfillmentKeys.length && !fulfillmentKeys.includes(status)) return false
     return true
   })
 
@@ -1066,7 +1120,7 @@ export function getOrderStatusPaginated(
 
   let filtered = parents.filter(matchesRow)
   filtered = filtered.sort((a, b) => {
-    if (deliveryStatus === 'delayed') {
+    if (deliveryKeys.length === 1 && deliveryKeys[0] === 'delayed') {
       const aDays = getDelayDays(
         getOperationalOrder(a, clonesByParent.get(cleanOrderName(a.name)) || []),
       )

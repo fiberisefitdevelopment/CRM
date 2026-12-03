@@ -1069,15 +1069,15 @@ export default function SalesDashboardPage() {
                         <AreaChart data={metrics.dailyRevenue}>
                           <defs>
                             <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="5%" stopColor="#7C3AED" stopOpacity={0.3} />
-                              <stop offset="95%" stopColor="#7C3AED" stopOpacity={0} />
+                              <stop offset="5%" stopColor="#171717" stopOpacity={0.3} />
+                              <stop offset="95%" stopColor="#171717" stopOpacity={0} />
                             </linearGradient>
                           </defs>
                           <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
                           <XAxis dataKey="date" tick={{ fontSize: 10, fill: 'var(--foreground-muted)' }} />
                           <YAxis tick={{ fontSize: 10, fill: 'var(--foreground-muted)' }} tickFormatter={v => `₹${(v/1000).toFixed(0)}k`} />
                           <Tooltip formatter={(v: any) => [fmt(v), 'Revenue']} contentStyle={{ backgroundColor: 'var(--card)', border: '1px solid var(--border)', borderRadius: 8, color: 'var(--foreground)', fontSize: 11 }} />
-                          <Area type="monotone" dataKey="revenue" stroke="#7C3AED" strokeWidth={2} fill="url(#revGrad)" />
+                          <Area type="monotone" dataKey="revenue" stroke="#171717" strokeWidth={2} fill="url(#revGrad)" />
                         </AreaChart>
                       </ResponsiveContainer>
                     </div>

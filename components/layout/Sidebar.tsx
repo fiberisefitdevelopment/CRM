@@ -127,7 +127,7 @@ export function Sidebar() {
         {!collapsed && (
           <div className="flex items-center gap-2.5">
             {/* Fiberise Logo Mark */}
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-600 to-blue-600 flex items-center justify-center shadow-lg shadow-purple-500/20 shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-neutral-950 flex items-center justify-center shrink-0">
               <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none">
                 <path d="M6 18 L12 6 L18 18" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                 <path d="M8.5 14.5 L15.5 14.5" stroke="white" strokeWidth="2" strokeLinecap="round"/>
@@ -143,7 +143,7 @@ export function Sidebar() {
                   className={`text-[9px] font-bold capitalize mt-0.5 px-1.5 py-0.5 rounded-md w-fit ${
                     isAgvaHealthUser(user.email)
                       ? 'bg-teal-500/10 text-teal-600'
-                      : 'bg-purple-500/10 text-purple-500'
+                      : 'bg-neutral-100 text-neutral-700'
                   }`}
                 >
                   {user.role.replace('_', ' ')}
@@ -154,7 +154,7 @@ export function Sidebar() {
         )}
         {collapsed && (
           <div className="w-full flex justify-center">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-purple-600 to-blue-600 flex items-center justify-center shadow-lg shadow-purple-500/20">
+            <div className="w-8 h-8 rounded-lg bg-neutral-950 flex items-center justify-center">
               <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none">
                 <path d="M6 18 L12 6 L18 18" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                 <path d="M8.5 14.5 L15.5 14.5" stroke="white" strokeWidth="2" strokeLinecap="round"/>
@@ -220,7 +220,7 @@ export function Sidebar() {
             >
               {/* Active left indicator */}
               {active && (
-                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-purple-500 rounded-full" />
+                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-5 bg-neutral-950 rounded-full" />
               )}
               <Icon className="w-4.5 h-4.5 flex-shrink-0 w-[18px] h-[18px]" />
               {!collapsed && (

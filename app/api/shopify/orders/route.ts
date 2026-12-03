@@ -97,7 +97,12 @@ export async function GET(_req: NextRequest) {
     const financial = searchParams.get('financial') || undefined
     const paymentType = searchParams.get('payment') || undefined
     const channel = searchParams.get('channel') || undefined
-    const courier = searchParams.get('courier') || undefined
+    const courierValues = searchParams
+      .getAll('courier')
+      .flatMap((value) => value.split(','))
+      .map((value) => value.trim())
+      .filter((value) => value && value !== 'all')
+    const courier = courierValues.length ? courierValues.join('\u001f') : undefined
     const pickupLocation = searchParams.get('pickup') || undefined
     const weightClass = searchParams.get('weight') || undefined
     const rtoRisk = searchParams.get('rto') || undefined
@@ -106,11 +111,26 @@ export async function GET(_req: NextRequest) {
     const datePreset = searchParams.get('date_preset') || undefined
     const startDate = searchParams.get('start_date') || undefined
     const endDate = searchParams.get('end_date') || undefined
-    const fulfillmentStatus = searchParams.get('fulfillment') || undefined
+    const fulfillmentValues = searchParams
+      .getAll('fulfillment')
+      .flatMap((value) => value.split(','))
+      .map((value) => value.trim())
+      .filter((value) => value && value !== 'all')
+    const fulfillmentStatus = fulfillmentValues.length ? fulfillmentValues.join(',') : undefined
     const includeTest = searchParams.get('include_test') === 'true'
     const orderStatusView = searchParams.get('view') === 'order_status'
-    const deliveryStatus = searchParams.get('delivery') || 'all'
-    const paymentStatusUi = searchParams.get('payment_status') || undefined
+    const deliveryValues = searchParams
+      .getAll('delivery')
+      .flatMap((value) => value.split(','))
+      .map((value) => value.trim())
+      .filter((value) => value && value !== 'all')
+    const deliveryStatus = deliveryValues.length ? deliveryValues.join(',') : 'all'
+    const paymentValues = searchParams
+      .getAll('payment_status')
+      .flatMap((value) => value.split(','))
+      .map((value) => value.trim())
+      .filter((value) => value && value !== 'all')
+    const paymentStatusUi = paymentValues.length ? paymentValues.join(',') : undefined
     const careConfirmRaw = searchParams.get('care_confirm') || searchParams.get('careConfirmSource') || 'all'
     const careConfirmSource: 'care_confirmed' | 'aisensy_confirmed' | 'all' =
       careConfirmRaw === 'care_confirmed' || careConfirmRaw === 'care'
@@ -523,7 +543,7 @@ export async function GET(_req: NextRequest) {
           }
         }
 
-        const enrichedOrders = enrichOrdersWithShiprocketPhones(
+        const phoneEnriched = enrichOrdersWithShiprocketPhones(
           combinedOrders.map((o: any) => {
             const isTest = o.test === true || testOrderIds.has(String(o.id))
             return {
@@ -532,6 +552,8 @@ export async function GET(_req: NextRequest) {
             }
           }),
         )
+        const { stampLiveLogisticsOntoOrders } = await import('@/src/services/ordersCache')
+        const enrichedOrders = await stampLiveLogisticsOntoOrders(phoneEnriched)
 
         // Short TTL if Shiprocket failed so the next request re-syncs quickly with a working fetch
         const ttl = shiprocketOrders.length === 0 ? 30 * 1000 : OrderRepository.CACHE_TTL_MS
@@ -547,36 +569,14 @@ export async function GET(_req: NextRequest) {
           console.error('⚠️ Failed to load post-delivery journey trigger:', e)
         }
 
-        // COD care-task generation (confirmation + delivered follow-ups), then RTO alerts.
-        // Run sequentially so both jobs don't stampede Firestore at once.
+        // COD care-task generation (confirmation + delivered follow-ups).
+        // RTO orders stay in the dashboard; they do not send email alerts.
         void (async () => {
           try {
             const { processOrdersForCareTasks } = require('@/src/services/careTasks/generator')
             await processOrdersForCareTasks(enrichedOrders)
           } catch (e: any) {
             console.error('⚠️ Failed to process care tasks:', e?.message || e)
-          }
-
-          try {
-            const { shootRtoEmailAlert } = require('@/src/services/emailService')
-            const { isActiveRtoStatus } = require('@/src/utils/orderTimeline')
-            const rtoOrders = enrichedOrders.filter((order: any) => isActiveRtoStatus(order))
-            const concurrency = 3
-            for (let i = 0; i < rtoOrders.length; i += concurrency) {
-              const chunk = rtoOrders.slice(i, i + concurrency)
-              await Promise.all(
-                chunk.map((order: any) =>
-                  shootRtoEmailAlert(order).catch((err: any) =>
-                    console.error(
-                      `⚠️ Failed to shoot RTO alert email for order ${order.name || order.id}:`,
-                      err,
-                    ),
-                  ),
-                ),
-              )
-            }
-          } catch (e) {
-            console.error('⚠️ Failed to load RTO email alert engine:', e)
           }
         })()
 

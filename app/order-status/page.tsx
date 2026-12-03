@@ -1155,11 +1155,11 @@ export default function OrderStatusPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('')
   // Default "all" so CUSTOM / Shiprocket-only orders match Shiprocket dashboard counts
   const [channel, setChannel] = useState<'shopify' | 'shiprocket' | 'all'>('all')
-  const [courier, setCourier] = useState('all')
+  const [selectedCouriers, setSelectedCouriers] = useState<string[]>([])
   const [logistics, setLogistics] = useState<'all' | 'air_express' | 'shipway'>('all')
-  const [paymentStatus, setPaymentStatus] = useState('all')
-  const [fulfillmentStatus, setFulfillmentStatus] = useState('all')
-  const [deliveryStatus, setDeliveryStatus] = useState('all')
+  const [paymentStatuses, setPaymentStatuses] = useState<string[]>([])
+  const [fulfillmentStatuses, setFulfillmentStatuses] = useState<string[]>([])
+  const [deliveryStatuses, setDeliveryStatuses] = useState<string[]>([])
   const [utmStatus, setUtmStatus] = useState('all')
   const [startDate, setStartDate] = useState(() => getDefaultDateRange().start)
   const [endDate, setEndDate] = useState(() => getDefaultDateRange().end)
@@ -1196,12 +1196,12 @@ export default function OrderStatusPage() {
       })
       if (debouncedSearch) params.set('search', debouncedSearch)
       if (channel !== 'all') params.set('channel', channel)
-      if (courier !== 'all') params.set('courier', courier)
+      for (const value of selectedCouriers) params.append('courier', value)
       if (logistics === 'air_express') params.set('logistics', 'air_express')
       if (logistics === 'shipway') params.set('logistics', 'shipway')
-      if (paymentStatus !== 'all') params.set('payment_status', paymentStatus)
-      if (fulfillmentStatus !== 'all') params.set('fulfillment', fulfillmentStatus)
-      if (deliveryStatus !== 'all') params.set('delivery', deliveryStatus)
+      for (const value of paymentStatuses) params.append('payment_status', value)
+      for (const value of fulfillmentStatuses) params.append('fulfillment', value)
+      for (const value of deliveryStatuses) params.append('delivery', value)
       if (utmStatus !== 'all') params.set('utm', utmStatus)
       if (startDate) params.set('start_date', startDate)
       if (endDate) params.set('end_date', endDate)
@@ -1311,11 +1311,11 @@ export default function OrderStatusPage() {
       pageSize,
       debouncedSearch,
       channel,
-      courier,
+      selectedCouriers,
       logistics,
-      paymentStatus,
-      fulfillmentStatus,
-      deliveryStatus,
+      paymentStatuses,
+      fulfillmentStatuses,
+      deliveryStatuses,
       utmStatus,
       startDate,
       endDate,
@@ -1400,11 +1400,11 @@ export default function OrderStatusPage() {
     setSearch('')
     setDebouncedSearch('')
     setChannel('all')
-    setCourier('all')
+    setSelectedCouriers([])
     setLogistics('all')
-    setPaymentStatus('all')
-    setFulfillmentStatus('all')
-    setDeliveryStatus('all')
+    setPaymentStatuses([])
+    setFulfillmentStatuses([])
+    setDeliveryStatuses([])
     setUtmStatus('all')
     setStartDate(defaults.start)
     setEndDate(defaults.end)
@@ -1425,11 +1425,11 @@ export default function OrderStatusPage() {
   const filtersActive =
     search.trim() !== '' ||
     channel !== 'all' ||
-    courier !== 'all' ||
+    selectedCouriers.length > 0 ||
     logistics !== 'all' ||
-    paymentStatus !== 'all' ||
-    fulfillmentStatus !== 'all' ||
-    deliveryStatus !== 'all' ||
+    paymentStatuses.length > 0 ||
+    fulfillmentStatuses.length > 0 ||
+    deliveryStatuses.length > 0 ||
     utmStatus !== 'all' ||
     !isLast30Days
 
@@ -1475,13 +1475,18 @@ export default function OrderStatusPage() {
   )
 
   const toggleQuickFilter = (key: string) => {
-    const next = deliveryStatus === key ? 'all' : key
-    setDeliveryStatus(next)
+    if (key === 'all') {
+      setDeliveryStatuses([])
+    } else {
+      setDeliveryStatuses((prev) =>
+        prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key],
+      )
+    }
     resetListForFilterChange()
   }
 
   const ringFor = (key: string, tone: string) => {
-    const active = deliveryStatus === key
+    const active = key === 'all' ? deliveryStatuses.length === 0 : deliveryStatuses.includes(key)
     const map: Record<string, string> = {
       red: active ? 'ring-2 ring-red-500/50' : 'hover:ring-2 hover:ring-red-500/40',
       emerald: active ? 'ring-2 ring-emerald-500/50' : 'hover:ring-2 hover:ring-emerald-500/40',
@@ -1731,9 +1736,10 @@ export default function OrderStatusPage() {
                 aria-label="Logistics"
               />
               <FilterSelect
-                value={courier}
+                multiple
+                values={selectedCouriers}
                 onChange={(v) => {
-                  setCourier(v)
+                  setSelectedCouriers(v)
                   resetListForFilterChange()
                 }}
                 options={courierOptions}
@@ -1741,27 +1747,30 @@ export default function OrderStatusPage() {
                 aria-label="Courier"
               />
               <FilterSelect
-                value={paymentStatus}
+                multiple
+                values={paymentStatuses}
                 onChange={(v) => {
-                  setPaymentStatus(v)
+                  setPaymentStatuses(v)
                   resetListForFilterChange()
                 }}
                 options={PAYMENT_FILTER_OPTIONS}
                 aria-label="Payment status"
               />
               <FilterSelect
-                value={fulfillmentStatus}
+                multiple
+                values={fulfillmentStatuses}
                 onChange={(v) => {
-                  setFulfillmentStatus(v)
+                  setFulfillmentStatuses(v)
                   resetListForFilterChange()
                 }}
                 options={FULFILLMENT_FILTER_OPTIONS}
                 aria-label="Fulfillment status"
               />
               <FilterSelect
-                value={deliveryStatus}
+                multiple
+                values={deliveryStatuses}
                 onChange={(v) => {
-                  setDeliveryStatus(v)
+                  setDeliveryStatuses(v)
                   resetListForFilterChange()
                 }}
                 options={DELIVERY_FILTER_OPTIONS}

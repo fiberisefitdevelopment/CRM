@@ -5,7 +5,10 @@
  */
 
 import { listAayshOrders, listAayshShipments } from '@/src/services/aayshExpressClient'
-import { cleanOrderChannelKey } from '@/src/services/orders/shiprocketMergeHelpers'
+import {
+  cleanOrderChannelKey,
+  normalizeShiprocketShipmentStatus,
+} from '@/src/services/orders/shiprocketMergeHelpers'
 
 export type AirExpressLogistics = {
   aeOrderId: string
@@ -127,12 +130,11 @@ export function mapAayshStatusToShipmentStatus(status?: string | null, hasAwb?: 
   const s = String(status || '')
     .toLowerCase()
     .trim()
+  // RTO / undelivered must win over a plain "deliver" substring
+  // ("RTO Delivered", "Undelivered").
+  const mapped = normalizeShiprocketShipmentStatus(s)
+  if (mapped) return mapped
   if (!s && hasAwb) return 'pickup_scheduled'
-  if (s.includes('deliver')) return 'delivered'
-  if (s.includes('rto') || s.includes('return')) return 'rto'
-  if (s.includes('out for delivery') || s === 'ofd') return 'out_for_delivery'
-  if (s.includes('transit') || s === 'shipped') return 'in_transit'
-  if (s.includes('cancel')) return 'cancelled'
   if (s.includes('book') || s.includes('pickup') || s === 'pending') {
     return hasAwb ? 'pickup_scheduled' : 'processing'
   }

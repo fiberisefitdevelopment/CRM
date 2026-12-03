@@ -167,6 +167,19 @@ function Badge({ label, variant = 'default' }: { label: string; variant?: 'green
   )
 }
 
+function orderTrackingNumber(order: ShopifyOrder | any): string {
+  return String(order?.fulfillments?.[0]?.tracking_number || '').trim()
+}
+
+/** No courier has been assigned yet, so the order can still be shipped. */
+function orderNeedsShipment(order: ShopifyOrder): boolean {
+  if (isOrderCancelled(order)) return false
+  if (orderTrackingNumber(order)) return false
+  if (order.fulfillment_status === 'fulfilled') return false
+  const status = normalizeShipmentStatus(order)
+  return !status || status === 'unfulfilled' || status === 'processing' || status === 'confirmed'
+}
+
 function isAeShippedOrder(order: ShopifyOrder | any): boolean {
   if (!order) return false
   if (isAirExpressOrder(order) || order.logistics === 'air_express') return true
@@ -1575,33 +1588,28 @@ export function OrdersPanel({
             </div>
           )}
 
-          {/* Page Title & Top Bar */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5">
             <div>
-              <div className="flex items-center gap-2 mb-1">
-                <div className="px-2.5 py-0.5 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20 text-xs font-semibold">
-                  {confirmedOnly ? 'Care confirmed · ready to ship' : 'Shiprocket Logistics Core'}
-                </div>
-              </div>
-              <h1 className="text-3xl font-extrabold tracking-tight heading-gradient">
-                {confirmedOnly ? 'Confirmed Orders' : 'Shiprocket Order Panel'}
+              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-purple-600 mb-1">
+                {confirmedOnly ? 'Ready to ship' : 'Fulfillment'}
+              </p>
+              <h1 className="text-2xl lg:text-[1.75rem] font-semibold tracking-tight" style={{ color: 'var(--foreground)' }}>
+                {confirmedOnly ? 'Confirmed Orders' : 'Orders'}
               </h1>
+              <p className="text-sm mt-1" style={{ color: 'var(--foreground-muted)' }}>
+                {confirmedOnly
+                  ? 'Confirmed orders waiting for a courier.'
+                  : 'Search, filter, and ship orders from one list.'}
+              </p>
             </div>
-
-            {/* Quick stats banner */}
-            <div className="flex items-center gap-4 bg-white/5 border border-white/10 rounded-2xl p-4 pr-6 backdrop-blur-md">
-              <div className="w-10 h-10 rounded-xl bg-purple-500/15 flex items-center justify-center border border-purple-500/20 shrink-0 text-purple-300">
-                <Activity className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-white/50 text-xs uppercase tracking-wide">Sync Status</p>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <span className={`w-2 h-2 rounded-full ${isOffline ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500 animate-ping'}`}></span>
-                  <span className="text-sm font-bold text-white">
-                    {isOffline ? 'Offline / Demo' : 'Live Connection'}
-                  </span>
-                </div>
-              </div>
+            <div
+              className="inline-flex items-center gap-2.5 self-start rounded-full border px-3 py-1.5"
+              style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${isOffline ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+              <span className="text-xs font-medium" style={{ color: 'var(--foreground-muted)' }}>
+                {isOffline ? 'Offline' : 'Live'}
+              </span>
             </div>
           </div>
 
@@ -1620,48 +1628,59 @@ export function OrdersPanel({
           )}
 
           {/* Search, Sort, Filter Drawer Toggle */}
-          <div className="bg-card rounded-2xl border border-white/10 p-4 mb-6 backdrop-blur-xl">
-            <div className="flex flex-col md:flex-row items-center gap-3">
-              <div className="relative flex-1 w-full">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/40" />
+          <div
+            className="rounded-2xl border p-3 mb-4 shadow-sm"
+            style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}
+          >
+            <div className="flex flex-col lg:flex-row items-stretch gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: 'var(--foreground-muted)' }} />
                 <input
                   type="text"
-                  placeholder="Search via Order Name, ID, SKU, or Customer details..."
+                  placeholder="Search order, customer, phone, or AWB"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-white placeholder-white/35 focus:outline-none focus:border-purple-500/50 transition-colors"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                  style={{ backgroundColor: 'var(--background)', borderColor: 'var(--border)', color: 'var(--foreground)' }}
                 />
               </div>
 
-              <div className="flex items-center gap-2 w-full md:w-auto shrink-0 justify-end">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-white/80 transition-colors"
+                  className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-medium transition-colors"
+                  style={{ backgroundColor: 'var(--background)', borderColor: 'var(--border)', color: 'var(--foreground)' }}
                 >
                   <Calendar className="w-3.5 h-3.5" />
-                  Sorted: {sortOrder === 'desc' ? 'Latest First' : 'Oldest First'}
+                  {sortOrder === 'desc' ? 'Newest' : 'Oldest'}
                 </button>
 
                 <button
                   onClick={() => setShowExportModal(true)}
                   disabled={exporting}
-                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-500 text-xs font-semibold text-white transition-colors disabled:opacity-50"
+                  className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-medium transition-colors disabled:opacity-50"
+                  style={{ backgroundColor: 'var(--background)', borderColor: 'var(--border)', color: 'var(--foreground)' }}
                 >
                   {exporting ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
                     <Download className="w-3.5 h-3.5" />
                   )}
-                  {exporting ? 'Exporting...' : 'Export to Sheets'}
+                  {exporting ? 'Exporting' : 'Export'}
                 </button>
 
                 <button
                   onClick={() => setShowFiltersPanel(!showFiltersPanel)}
-                  className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs font-semibold transition-all ${
+                  className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-medium transition-all ${
                     showFiltersPanel || activeFiltersCount > 0
-                      ? 'bg-purple-600 border-purple-500 text-white'
-                      : 'bg-white/5 border-white/10 hover:bg-white/10 text-white/80'
+                      ? 'bg-slate-900 border-slate-900 text-white'
+                      : ''
                   }`}
+                  style={
+                    showFiltersPanel || activeFiltersCount > 0
+                      ? undefined
+                      : { backgroundColor: 'var(--background)', borderColor: 'var(--border)', color: 'var(--foreground)' }
+                  }
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
                   Advanced Filters
@@ -1927,7 +1946,7 @@ export function OrdersPanel({
 
           {/* ── Shiprocket Tabs Navigation Bar ── */}
           {!confirmedOnly && (
-          <div className="border-b border-white/10 mb-6 flex overflow-x-auto scrollbar-none gap-2">
+          <div className="mb-4 flex overflow-x-auto scrollbar-none gap-1.5 pb-1">
             {(['new', 'confirmed', 'ready_to_ship', 'pickups_manifests', 'in_transit', 'delivered', 'rto', 'cancelled', 'all', 'test_orders'] as const).map((tab) => {
               const isActive = currentTab === tab
               const count = tab === 'pickups_manifests' ? manifests.length : (serverTabCounts[tab] ?? 0)
@@ -1948,18 +1967,22 @@ export function OrdersPanel({
                 <button
                   key={tab}
                   onClick={() => setCurrentTab(tab)}
-                  className={`relative px-4 py-3 text-sm font-semibold whitespace-nowrap transition-all border-b-2 -mb-px flex items-center gap-2 ${
+                  className={`px-3 py-1.5 text-[13px] font-medium whitespace-nowrap transition-all rounded-full flex items-center gap-2 ${
                     isActive
-                      ? 'border-purple-500 text-purple-400 bg-purple-500/5'
-                      : 'border-transparent text-white/60 hover:text-white'
+                      ? 'bg-slate-900 shadow-sm'
+                      : 'hover:bg-black/[0.04]'
                   }`}
+                  style={{ color: isActive ? '#ffffff' : 'var(--foreground-muted)' }}
                 >
                   {tabLabels[tab]}
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                    isActive
-                      ? 'bg-purple-500 text-white'
-                      : 'bg-white/10 text-white/80'
-                  }`}>
+                  <span
+                    className="min-w-[1.25rem] px-1.5 py-0.5 rounded-full text-[10px] font-semibold tabular-nums text-center"
+                    style={
+                      isActive
+                        ? { backgroundColor: 'rgba(255,255,255,0.16)', color: '#ffffff' }
+                        : { backgroundColor: '#F1F5F9', color: '#475569' }
+                    }
+                  >
                     {count}
                   </span>
                 </button>
@@ -2281,12 +2304,19 @@ export function OrdersPanel({
               </div>
             ) : (
               <>
-                <div className="overflow-x-auto rounded-t-2xl">
+                <div
+                  className="overflow-hidden rounded-2xl border shadow-sm"
+                  style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}
+                >
+                <div className="overflow-x-auto">
                   <table className="min-w-full text-sm table-auto border-collapse">
                   
                   {/* Custom headers dynamically rendered per tab with exact min-widths */}
                   <thead>
-                    <tr className="text-left text-white/60 bg-white/5 border-b border-white/10 font-semibold">
+                    <tr
+                      className="text-left text-[11px] uppercase tracking-[0.08em] font-semibold"
+                      style={{ color: 'var(--foreground-muted)', backgroundColor: 'var(--card-elevated)', borderBottom: '1px solid var(--border)' }}
+                    >
                       {currentTab !== 'pickups_manifests' && (
                         <th className="px-6 py-4 w-12 text-left">
                           <input
@@ -2442,7 +2472,7 @@ export function OrdersPanel({
                         // Resolve shipping AWB variables
                         const activeShipment = order.fulfillments?.[0]
                         const courierName = activeShipment?.tracking_company || 'Pending Assignment'
-                        const awbNumber = activeShipment?.tracking_number || 'Awaiting Courier'
+                        const awbNumber = orderTrackingNumber(order) || 'Not shipped'
 
                         const customerName = order.customer
                           ? `${order.customer.first_name || ''} ${order.customer.last_name || ''}`.trim()
@@ -3190,12 +3220,25 @@ export function OrdersPanel({
                                 </td>
                                 <td className="px-6 py-3 text-right text-xs" onClick={(e) => e.stopPropagation()}>
                                   <div className="flex items-center justify-end gap-1.5 font-medium">
-                                    <span
-                                      onClick={() => setActiveTrackingOrder(order)}
-                                      className="font-mono text-purple-300 hover:text-purple-200 underline cursor-pointer"
-                                    >
-                                      {awbNumber}
-                                    </span>
+                                    {orderTrackingNumber(order) ? (
+                                      <span
+                                        onClick={() => setActiveTrackingOrder(order)}
+                                        className="font-mono text-purple-300 hover:text-purple-200 underline cursor-pointer"
+                                      >
+                                        {orderTrackingNumber(order)}
+                                      </span>
+                                    ) : orderNeedsShipment(order) ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => setActiveCourierOrder(order)}
+                                        disabled={actionLoadingOrderId === order.id}
+                                        className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-xs font-extrabold text-white disabled:opacity-50"
+                                      >
+                                        Ship
+                                      </button>
+                                    ) : (
+                                      <span className="text-white/40">Not shipped</span>
+                                    )}
                                   </div>
                                 </td>
                               </>
@@ -3224,6 +3267,7 @@ export function OrdersPanel({
                   onPageChange={goToSectionPage}
                 />
               )}
+              </div>
             </>
           )}
         </div>
@@ -4097,6 +4141,18 @@ export function OrdersPanel({
             <div className="mt-8 pt-4 border-t order-drawer-divider flex flex-col gap-3 shrink-0">
               {!isOrderCancelled(activeDetailOrder) && (
                 <div className="flex gap-2.5">
+                  {orderNeedsShipment(activeDetailOrder) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveDetailOrder(null)
+                        setActiveCourierOrder(activeDetailOrder)
+                      }}
+                      className="flex-1 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-extrabold text-white text-center transition-all"
+                    >
+                      Ship
+                    </button>
+                  )}
                   <button
                     onClick={() => handleDeleteOrder(activeDetailOrder.id)}
                     disabled={deletingOrderId === activeDetailOrder.id}
@@ -4203,31 +4259,22 @@ function OrdersSectionPager({
 
   return (
     <div
-      className="flex flex-col gap-3 border-t px-5 py-4 lg:flex-row lg:items-center lg:justify-between"
-      style={{ borderColor: 'var(--border)', backgroundColor: 'var(--card)' }}
+      className="flex flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center lg:justify-between"
+      style={{ borderTop: '1px solid var(--border)', backgroundColor: 'var(--card-elevated)' }}
     >
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="text-xs leading-none" style={{ color: 'var(--foreground-muted)' }}>
-          Showing{' '}
-          <span className="font-semibold" style={{ color: 'var(--foreground)' }}>
-            {start}
-          </span>{' '}
-          to{' '}
-          <span className="font-semibold" style={{ color: 'var(--foreground)' }}>
-            {end}
-          </span>{' '}
-          of{' '}
-          <span className="font-semibold" style={{ color: 'var(--foreground)' }}>
-            {total.toLocaleString('en-IN')}
-          </span>{' '}
-          {noun}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <p className="text-[13px] leading-none" style={{ color: 'var(--foreground-muted)' }}>
+          <span className="font-medium" style={{ color: 'var(--foreground)' }}>
+            {start}–{end}
+          </span>
+          <span> of {total.toLocaleString('en-IN')} {noun}</span>
         </p>
-        <label className="inline-flex items-center gap-2 text-xs" style={{ color: 'var(--foreground-muted)' }}>
-          <span>Per page</span>
+        <label className="inline-flex items-center gap-2 text-[13px]" style={{ color: 'var(--foreground-muted)' }}>
+          <span>Rows</span>
           <select
             value={pageSize}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}
-            className="h-8 rounded-lg border px-2 text-xs font-semibold outline-none"
+            className="h-8 rounded-lg border px-2 text-xs font-medium outline-none"
             style={controlStyle}
           >
             {pageSizeOptions.map((n) => (
@@ -4263,7 +4310,7 @@ function OrdersSectionPager({
               className="inline-flex h-8 min-w-8 items-center justify-center rounded-lg border px-2 text-xs font-semibold"
               style={
                 item === page
-                  ? { backgroundColor: '#7C3AED', borderColor: '#7C3AED', color: '#ffffff' }
+                  ? { backgroundColor: '#0F172A', borderColor: '#0F172A', color: '#ffffff' }
                   : controlStyle
               }
             >
@@ -4306,7 +4353,7 @@ function PagerButton({
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex h-8 items-center justify-center rounded-lg border px-2.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+      className="inline-flex h-8 items-center justify-center rounded-lg border px-2.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-40"
       style={style}
     >
       {children}

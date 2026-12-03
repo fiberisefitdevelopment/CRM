@@ -7,16 +7,16 @@
 /* ─── LIGHT THEME (Default) ────────────────────────────────────────────────── */
 @layer base {
   :root {
-    --background: #F0F4FF;
-    --background-rgb: 240, 244, 255;
+    --background: #F6F6F7;
+    --background-rgb: 246, 246, 247;
     --card: #FFFFFF;
-    --card-elevated: #F8FAFF;
-    --foreground: #0F172A;
-    --foreground-muted: #475569;
-    --border: #E2E8F0;
-    --border-subtle: #F1F5F9;
-    --input-bg: #F8FAFC;
-    --ring: #7C3AED;
+    --card-elevated: #FAFAFA;
+    --foreground: #171717;
+    --foreground-muted: #525252;
+    --border: #E5E5E5;
+    --border-subtle: #F0F0F0;
+    --input-bg: #FAFAFA;
+    --ring: #171717;
     --radius: 0.5rem;
 
     /* Sidebar */
@@ -24,8 +24,8 @@
     --sidebar-border: #E2E8F0;
     --sidebar-text: #64748B;
     --sidebar-text-active: #0F172A;
-    --sidebar-active-bg: rgba(124, 58, 237, 0.08);
-    --sidebar-active-border: rgba(124, 58, 237, 0.3);
+    --sidebar-active-bg: #F4F4F5;
+    --sidebar-active-border: #E5E5E5;
     --sidebar-hover-bg: rgba(0, 0, 0, 0.04);
 
     /* Topbar */
@@ -33,9 +33,9 @@
     --topbar-border: #E2E8F0;
 
     /* Primary accent */
-    --accent-purple: #7C3AED;
-    --accent-purple-light: rgba(124, 58, 237, 0.1);
-    --accent-blue: #2563EB;
+    --accent-purple: #171717;
+    --accent-purple-light: rgba(0, 0, 0, 0.06);
+    --accent-blue: #171717;
 
     /* Scrollbar */
     --scrollbar-track: #F1F5F9;
@@ -43,8 +43,8 @@
     --scrollbar-thumb-hover: #94A3B8;
 
     /* Chart colors */
-    --chart-1: #7C3AED;
-    --chart-2: #2563EB;
+    --chart-1: #171717;
+    --chart-2: #737373;
     --chart-3: #059669;
     --chart-4: #D97706;
     --chart-5: #DC2626;
@@ -63,15 +63,15 @@
     --border: rgba(255, 255, 255, 0.08);
     --border-subtle: rgba(255, 255, 255, 0.04);
     --input-bg: rgba(255, 255, 255, 0.05);
-    --ring: #7C3AED;
+    --ring: #E5E5E5;
 
     /* Sidebar */
-    --sidebar-bg: #12172A;
+    --sidebar-bg: #121212;
     --sidebar-border: rgba(255, 255, 255, 0.08);
     --sidebar-text: rgba(255, 255, 255, 0.55);
     --sidebar-text-active: #FFFFFF;
-    --sidebar-active-bg: rgba(124, 58, 237, 0.15);
-    --sidebar-active-border: rgba(124, 58, 237, 0.3);
+    --sidebar-active-bg: rgba(255, 255, 255, 0.08);
+    --sidebar-active-border: rgba(255, 255, 255, 0.12);
     --sidebar-hover-bg: rgba(255, 255, 255, 0.05);
 
     /* Topbar */
@@ -80,8 +80,8 @@
 
     /* Scrollbar */
     --scrollbar-track: #12172A;
-    --scrollbar-thumb: #667eea;
-    --scrollbar-thumb-hover: #764ba2;
+    --scrollbar-thumb: #525252;
+    --scrollbar-thumb-hover: #737373;
   }
 }
 
@@ -134,8 +134,9 @@
   :root:not(.dark) .text-sky-100     { color: #0369A1 !important; }
 
   /* Purple tints that are too pale on white backgrounds */
-  :root:not(.dark) .text-purple-200 { color: #6D28D9 !important; }
-  :root:not(.dark) .text-purple-300 { color: #7C3AED !important; }
+  :root:not(.dark) .text-purple-200 { color: #404040 !important; }
+  :root:not(.dark) .text-purple-300 { color: #171717 !important; }
+  :root:not(.dark) .text-purple-400 { color: #404040 !important; }
 
   /* Hover text */
   :root:not(.dark) .hover\:text-white:hover { color: var(--foreground) !important; }
@@ -156,6 +157,10 @@
     [class~="bg-orange-500"],
     [class~="bg-orange-600"],
     [class~="bg-orange-700"],
+    [class~="bg-slate-900"],
+    [class~="bg-slate-800"],
+    [class~="bg-neutral-950"],
+    [class~="bg-neutral-900"],
     [class~="from-purple-500"],
     [class~="from-purple-600"],
     [class~="from-emerald-500"],
@@ -213,10 +218,10 @@
     --tw-gradient-from: var(--foreground) var(--tw-gradient-from-position) !important;
   }
   :root:not(.dark) .bg-clip-text.via-slate-100 {
-    --tw-gradient-stops: var(--tw-gradient-from), #581C87 var(--tw-gradient-via-position), var(--tw-gradient-to) !important;
+    --tw-gradient-stops: var(--tw-gradient-from), #404040 var(--tw-gradient-via-position), var(--tw-gradient-to) !important;
   }
   :root:not(.dark) .bg-clip-text.to-purple-400 {
-    --tw-gradient-to: #7C3AED var(--tw-gradient-to-position) !important;
+    --tw-gradient-to: #171717 var(--tw-gradient-to-position) !important;
   }
 
   /* Borders tied to dark page bg */
@@ -235,8 +240,27 @@
   :root:not(.dark) .hover\:bg-white\/10:hover { background-color: rgba(15, 23, 42, 0.08) !important; }
 
   /* Purple tinted row highlights */
-  :root:not(.dark) .bg-purple-950\/15 { background-color: rgba(124, 58, 237, 0.06) !important; }
-  :root:not(.dark) .hover\:bg-purple-950\/20:hover { background-color: rgba(124, 58, 237, 0.09) !important; }
+  :root:not(.dark) .bg-purple-950\/15 { background-color: rgba(0, 0, 0, 0.04) !important; }
+  :root:not(.dark) .bg-purple-950\/20 { background-color: rgba(0, 0, 0, 0.05) !important; }
+  :root:not(.dark) .bg-purple-950\/40,
+  :root:not(.dark) .bg-purple-950\/60 { background-color: #F4F4F5 !important; }
+  :root:not(.dark) .hover\:bg-purple-950\/20:hover { background-color: rgba(0, 0, 0, 0.06) !important; }
+  :root:not(.dark) .hover\:bg-purple-950\/60:hover { background-color: #EBEBEC !important; }
+
+  /* Brand gradients (purple → blue/indigo) become solid black */
+  .from-purple-600.to-blue-600,
+  .from-purple-600.to-indigo-600,
+  .from-purple-500.to-blue-500,
+  .from-purple-500.to-indigo-500,
+  .from-blue-600.to-indigo-600 {
+    background-image: none !important;
+    background-color: #171717 !important;
+  }
+  [class*="from-purple-500/20"][class*="to-blue-"],
+  [class*="from-purple-500/20"][class*="to-indigo-"] {
+    background-image: none !important;
+    background-color: rgba(0, 0, 0, 0.05) !important;
+  }
 
   /* Borders & dividers */
   :root:not(.dark) .border-white\/10 { border-color: var(--border) !important; }
@@ -334,7 +358,7 @@
 
 /* ─── GRADIENT TEXT ────────────────────────────────────────────────────────── */
 .gradient-text {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(135deg, #171717 0%, #525252 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -355,15 +379,15 @@
 }
 
 :root {
-  --heading-gradient-from: #0F172A;
-  --heading-gradient-via: #581C87;
-  --heading-gradient-to: #7C3AED;
+  --heading-gradient-from: #171717;
+  --heading-gradient-via: #404040;
+  --heading-gradient-to: #171717;
 }
 
 .dark {
   --heading-gradient-from: #FFFFFF;
-  --heading-gradient-via: #F1F5F9;
-  --heading-gradient-to: #C084FC;
+  --heading-gradient-via: #D4D4D4;
+  --heading-gradient-to: #A3A3A3;
 }
 
 /* ─── NEON GLOW ────────────────────────────────────────────────────────────── */
@@ -385,7 +409,7 @@
 }
 
 .crm-card:hover {
-  box-shadow: 0 4px 24px rgba(124, 58, 237, 0.08);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
 }
 
 /* ─── INPUT STYLES ─────────────────────────────────────────────────────────── */
@@ -400,7 +424,7 @@
 .crm-input:focus {
   outline: none;
   border-color: var(--accent-purple);
-  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.08);
 }
 
 .crm-input::placeholder {
@@ -410,19 +434,19 @@
 
 /* ─── BUTTON STYLES ─────────────────────────────────────────────────────────── */
 .btn-primary {
-  background: linear-gradient(135deg, #7C3AED, #2563EB);
+  background: #171717;
   color: white;
   font-weight: 700;
   border-radius: 0.75rem;
   padding: 0.75rem 1.5rem;
   transition: all 0.2s ease;
-  border: 1px solid rgba(124, 58, 237, 0.3);
-  box-shadow: 0 4px 16px rgba(124, 58, 237, 0.2);
+  border: 1px solid #171717;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
 }
 
 .btn-primary:hover {
-  background: linear-gradient(135deg, #6D28D9, #1D4ED8);
-  box-shadow: 0 6px 20px rgba(124, 58, 237, 0.3);
+  background: #000000;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
   transform: translateY(-1px);
 }
 
@@ -439,7 +463,7 @@
 .btn-secondary:hover {
   background-color: var(--sidebar-hover-bg);
   color: var(--foreground);
-  border-color: rgba(124, 58, 237, 0.3);
+  border-color: #D4D4D4;
 }
 
 /* ─── TABLE STYLES ─────────────────────────────────────────────────────────── */
@@ -467,7 +491,7 @@
 }
 
 .crm-table tr:hover td {
-  background-color: rgba(124, 58, 237, 0.03);
+  background-color: rgba(0, 0, 0, 0.03);
 }
 
 /* ─── BADGE STYLES ─────────────────────────────────────────────────────────── */
@@ -475,7 +499,7 @@
 .badge-warning { background: rgba(217, 119, 6, 0.1); color: #D97706; border: 1px solid rgba(217, 119, 6, 0.2); }
 .badge-danger  { background: rgba(220, 38, 38, 0.1); color: #DC2626; border: 1px solid rgba(220, 38, 38, 0.2); }
 .badge-info    { background: rgba(37, 99, 235, 0.1); color: #2563EB; border: 1px solid rgba(37, 99, 235, 0.2); }
-.badge-purple  { background: rgba(124, 58, 237, 0.1); color: #7C3AED; border: 1px solid rgba(124, 58, 237, 0.2); }
+.badge-purple  { background: rgba(0, 0, 0, 0.06); color: #171717; border: 1px solid rgba(0, 0, 0, 0.12); }
 
 /* ─── SKELETON LOADER ──────────────────────────────────────────────────────── */
 .skeleton {
@@ -544,8 +568,8 @@
 
 /* ─── ANALYTICS TAB ACTIVE STATE ──────────────────────────────────────────── */
 .analytics-tab-active {
-  background: linear-gradient(135deg, rgba(124, 58, 237, 0.15), rgba(37, 99, 235, 0.10));
-  border-bottom: 2px solid #7C3AED;
+  background: #F4F4F5;
+  border-bottom: 2px solid #171717;
   color: var(--foreground);
 }
 

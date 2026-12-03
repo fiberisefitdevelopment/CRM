@@ -177,7 +177,7 @@ export default function CustomerServiceAnalyticsPage() {
                   <BarChartWrap data={data?.durationHistogram || []} color="#a78bfa" />
                 </ChartCard>
                 <ChartCard title="Top Calling Users">
-                  <BarChartWrap data={data?.topUsers || []} color="#667eea" />
+                  <BarChartWrap data={data?.topUsers || []} color="#171717" />
                 </ChartCard>
               </div>
             </>
