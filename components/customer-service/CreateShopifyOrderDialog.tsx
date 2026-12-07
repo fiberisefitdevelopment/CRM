@@ -12,6 +12,14 @@ import {
   X,
 } from 'lucide-react'
 import {
+  CareOrderDiscountFields,
+  careDiscountRequest,
+  emptyCareDiscount,
+  estimateCustomDiscount,
+  type CareDiscountForm,
+} from '@/components/customer-service/CareOrderDiscountFields'
+import { ProductCatalogSelect } from '@/components/customer-service/ProductCatalogSelect'
+import {
   createShopifyCareOrder,
   getCareOrderContext,
   listShopifyCareProducts,
@@ -83,6 +91,7 @@ export function CreateShopifyOrderDialog({
   const [phone, setPhone] = useState('')
   const [note, setNote] = useState('')
   const [payment, setPayment] = useState<'cod' | 'paid'>('cod')
+  const [discountForm, setDiscountForm] = useState<CareDiscountForm>(emptyCareDiscount)
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [address1, setAddress1] = useState('')
@@ -133,6 +142,7 @@ export function CreateShopifyOrderDialog({
     ].filter(Boolean)
     setNote(noteBits.join('\n'))
     setPayment('cod')
+    setDiscountForm(emptyCareDiscount())
     setLines([{ key: newKey(), variantId: null, label: '', quantity: '1', price: '' }])
     setSelectedVariantId('')
     setProductQ('')
@@ -230,7 +240,7 @@ export function CreateShopifyOrderDialog({
     return () => window.removeEventListener('keydown', onKey)
   }, [open, submitting, onClose])
 
-  const estimatedTotal = useMemo(
+  const merchandiseTotal = useMemo(
     () =>
       lines.reduce((sum, row) => {
         const qty = Number(row.quantity) || 0
@@ -239,6 +249,8 @@ export function CreateShopifyOrderDialog({
       }, 0),
     [lines],
   )
+  const discountEstimate = estimateCustomDiscount(merchandiseTotal, discountForm)
+  const estimatedTotal = Math.max(0, merchandiseTotal - discountEstimate)
 
   const agentLabel =
     agent?.name?.trim() ||
@@ -303,6 +315,7 @@ export function CreateShopifyOrderDialog({
       if (!address1.trim() || !city.trim() || !province.trim() || !zip.trim()) {
         throw new Error('Full shipping address is required')
       }
+      const discount = careDiscountRequest(discountForm)
 
       const result = await createShopifyCareOrder({
         email: email.trim() || undefined,
@@ -321,6 +334,7 @@ export function CreateShopifyOrderDialog({
           country: country.trim() || 'India',
         },
         lineItems,
+        discount,
       })
 
       const name = result.orderName || (result.orderId ? `#${result.orderId}` : 'Order')
@@ -331,10 +345,16 @@ export function CreateShopifyOrderDialog({
         createdByName: byName,
         createdByEmail: byEmail,
       })
+      const discountBit =
+        result.discountAmount && Number(result.discountAmount) > 0
+          ? ` · discount ₹${Number(result.discountAmount).toLocaleString('en-IN')}`
+          : result.discountSummary
+            ? ` · ${result.discountSummary}`
+            : ''
       setSuccess(
         payment === 'cod'
-          ? `Created ${name} on Shopify (COD · payment pending)`
-          : `Created ${name} on Shopify (marked paid)`,
+          ? `Created ${name} on Shopify (COD · payment pending)${discountBit}`
+          : `Created ${name} on Shopify (marked paid)${discountBit}`,
       )
       onCreated?.({
         orderName: name,
@@ -596,6 +616,7 @@ export function CreateShopifyOrderDialog({
               </h3>
               <span className="text-xs font-semibold tabular-nums" style={{ color: 'var(--foreground-muted)' }}>
                 Est. ₹{estimatedTotal.toLocaleString('en-IN')}
+                {discountEstimate > 0 ? ` · −₹${discountEstimate.toLocaleString('en-IN')}` : ''}
               </span>
             </div>
             <div className="flex flex-col sm:flex-row gap-2">
@@ -612,22 +633,13 @@ export function CreateShopifyOrderDialog({
                   style={inputStyle}
                 />
               </div>
-              <select
+              <ProductCatalogSelect
+                variants={variants}
                 value={selectedVariantId}
-                onChange={(e) => setSelectedVariantId(e.target.value)}
-                className={`${inputClass} sm:max-w-[14rem]`}
-                style={inputStyle}
-                disabled={catalogLoading}
-              >
-                <option value="">{catalogLoading ? 'Loading…' : 'Select product…'}</option>
-                {variants.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.productTitle}
-                    {v.title && v.title !== 'Default Title' ? ` — ${v.title}` : ''}
-                    {` · ₹${v.price}`}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedVariantId}
+                loading={catalogLoading}
+                className="sm:w-56 sm:shrink-0"
+              />
               <button
                 type="button"
                 onClick={addVariantLine}
@@ -718,6 +730,12 @@ export function CreateShopifyOrderDialog({
             <h3 className="text-xs font-bold uppercase tracking-wide" style={{ color: 'var(--foreground-muted)' }}>
               Payment & note
             </h3>
+            <CareOrderDiscountFields
+              form={discountForm}
+              onChange={setDiscountForm}
+              inputClass={inputClass}
+              inputStyle={inputStyle}
+            />
             <div className="flex flex-wrap gap-2">
               {(
                 [

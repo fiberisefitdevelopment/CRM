@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
       : variants
 
     return NextResponse.json({
-      variants: filtered.slice(0, 200),
+      variants: filtered.slice(0, 500),
       total: filtered.length,
     })
   } catch (error: any) {

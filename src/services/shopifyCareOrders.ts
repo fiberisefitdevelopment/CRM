@@ -3,6 +3,15 @@
  * Uses Draft Orders → complete (COD = payment pending).
  */
 
+import {
+  couponTag,
+  customDraftDiscount,
+  discountFromPriceRule,
+  type CareOrderDiscount,
+  type PricedCareLine,
+  type ResolvedCareDiscount,
+} from '@/src/services/careOrderDiscount'
+
 const SHOP_DOMAIN = process.env.NEXT_PUBLIC_SHOPIFY_SHOP_DOMAIN
 const ADMIN_TOKEN = process.env.SHOPIFY_ADMIN_ACCESS_TOKEN
 const API_VERSION = process.env.NEXT_PUBLIC_SHOPIFY_API_VERSION || '2024-01'
@@ -15,6 +24,9 @@ export type ShopifyCatalogVariant = {
   sku: string
   price: string
   available: boolean
+  /** Shopify product status: active | draft | archived | unlisted */
+  status?: string
+  listed?: boolean
 }
 
 export type CreateShopifyOrderLineItem = {
@@ -75,6 +87,7 @@ export type CreateShopifyOrderInput = {
   billing?: CreateShopifyOrderAddress | null
   lineItems: CreateShopifyOrderLineItem[]
   createdByEmail?: string | null
+  discount?: CareOrderDiscount | null
 }
 
 function assertShopifyConfigured() {
@@ -157,32 +170,46 @@ export async function getShopifyCancelFieldsByIds(
 }
 
 let productsCache: { at: number; variants: ShopifyCatalogVariant[] } | null = null
-const PRODUCTS_TTL_MS = 5 * 60 * 1000
+const PRODUCTS_TTL_MS = 2 * 60 * 1000
+const GRAPHQL_VERSION = '2024-10'
 
-/** Active product variants for the care create-order picker. */
-export async function listShopifyCatalogVariants(): Promise<ShopifyCatalogVariant[]> {
-  const now = Date.now()
-  if (productsCache && now - productsCache.at < PRODUCTS_TTL_MS) {
-    return productsCache.variants
-  }
+function gidNum(gid: string | number | null | undefined): number {
+  const raw = String(gid || '')
+  const match = raw.match(/(\d+)\s*$/)
+  return Number(match?.[1] || raw || 0)
+}
 
+function mapRestProduct(p: any, listedHint?: boolean): ShopifyCatalogVariant[] {
+  const status = String(p.status || 'active').toLowerCase()
+  const listed =
+    listedHint ??
+    (status !== 'unlisted' && status !== 'draft' && Boolean(p.published_at))
+  return (p.variants || []).map((v: any) => ({
+    id: Number(v.id),
+    productId: Number(p.id),
+    productTitle: String(p.title || ''),
+    title: String(v.title || 'Default'),
+    sku: String(v.sku || ''),
+    price: String(v.price || '0'),
+    available: v.inventory_management ? Number(v.inventory_quantity || 0) > 0 : true,
+    status,
+    listed,
+  }))
+}
+
+async function fetchRestCatalog(status: string): Promise<ShopifyCatalogVariant[]> {
   const variants: ShopifyCatalogVariant[] = []
-  let pages = 0
-
-  // Prefer GraphQL-free REST pagination via Link header; keep it simple with page loop
   let nextUrl: string | null =
-    `https://${SHOP_DOMAIN}/admin/api/${API_VERSION}/products.json?limit=50&status=active`
-
-  assertShopifyConfigured()
-
-  while (nextUrl && pages < 10) {
+    `https://${SHOP_DOMAIN}/admin/api/${API_VERSION}/products.json?limit=250&status=${encodeURIComponent(status)}&published_status=any`
+  let pages = 0
+  while (nextUrl && pages < 20) {
     pages += 1
-    const url: string = nextUrl
-    const res: Response = await fetch(url, {
+    const res = await fetch(nextUrl, {
       headers: {
         'Content-Type': 'application/json',
         'X-Shopify-Access-Token': ADMIN_TOKEN!,
       },
+      cache: 'no-store',
     })
     const text = await res.text().catch(() => '')
     if (!res.ok) {
@@ -199,32 +226,288 @@ export async function listShopifyCatalogVariants(): Promise<ShopifyCatalogVarian
       json = { products: [] }
     }
     for (const p of json.products || []) {
-      for (const v of p.variants || []) {
-        variants.push({
-          id: Number(v.id),
-          productId: Number(p.id),
-          productTitle: String(p.title || ''),
-          title: String(v.title || 'Default'),
-          sku: String(v.sku || ''),
-          price: String(v.price || '0'),
-          available: v.inventory_management
-            ? Number(v.inventory_quantity || 0) > 0
-            : true,
-        })
-      }
+      variants.push(...mapRestProduct(p))
     }
-
     const linkHeader: string = res.headers.get('link') || res.headers.get('Link') || ''
     const match = linkHeader.match(/<([^>]+)>;\s*rel="next"/)
     nextUrl = match?.[1] || null
   }
-
-  productsCache = { at: now, variants }
   return variants
+}
+
+async function fetchGraphqlCatalog(): Promise<ShopifyCatalogVariant[] | null> {
+  const query = `
+    query CareCatalog($cursor: String) {
+      products(first: 100, after: $cursor, query: "-status:archived") {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          id
+          title
+          status
+          publishedAt
+          onlineStoreUrl
+          variants(first: 100) {
+            nodes {
+              id
+              title
+              sku
+              price
+              inventoryQuantity
+              inventoryItem { tracked }
+            }
+          }
+        }
+      }
+    }
+  `
+  const variants: ShopifyCatalogVariant[] = []
+  let cursor: string | null = null
+  let pages = 0
+
+  while (pages < 30) {
+    pages += 1
+    const payload = JSON.stringify({ query, variables: { cursor } })
+    const res: Response = await fetch(
+      `https://${SHOP_DOMAIN}/admin/api/${GRAPHQL_VERSION}/graphql.json`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Shopify-Access-Token': ADMIN_TOKEN!,
+        },
+        body: payload,
+        cache: 'no-store',
+      },
+    )
+    const json: any = await res.json().catch(() => null)
+    if (!res.ok || json?.errors) return null
+    const conn: any = json?.data?.products
+    if (!conn) return null
+    for (const p of conn.nodes || []) {
+      const status = String(p.status || 'ACTIVE').toLowerCase()
+      const listed =
+        status !== 'unlisted' &&
+        status !== 'draft' &&
+        Boolean(p.onlineStoreUrl || p.publishedAt)
+      for (const v of p.variants?.nodes || []) {
+        const tracked = Boolean(v.inventoryItem?.tracked)
+        variants.push({
+          id: gidNum(v.id),
+          productId: gidNum(p.id),
+          productTitle: String(p.title || ''),
+          title: String(v.title || 'Default'),
+          sku: String(v.sku || ''),
+          price: String(v.price || '0'),
+          available: tracked ? Number(v.inventoryQuantity || 0) > 0 : true,
+          status,
+          listed,
+        })
+      }
+    }
+    if (!conn.pageInfo?.hasNextPage) break
+    cursor = conn.pageInfo.endCursor || null
+    if (!cursor) break
+  }
+  return variants
+}
+
+function dedupeVariants(list: ShopifyCatalogVariant[]) {
+  const map = new Map<number, ShopifyCatalogVariant>()
+  for (const item of list) {
+    if (!item.id || map.has(item.id)) continue
+    map.set(item.id, item)
+  }
+  return [...map.values()].sort((a, b) =>
+    `${a.productTitle} ${a.title}`.localeCompare(`${b.productTitle} ${b.title}`),
+  )
+}
+
+/** Active, unlisted, and draft product variants for the care create-order picker. */
+export async function listShopifyCatalogVariants(): Promise<ShopifyCatalogVariant[]> {
+  const now = Date.now()
+  if (productsCache && now - productsCache.at < PRODUCTS_TTL_MS) {
+    return productsCache.variants
+  }
+
+  assertShopifyConfigured()
+
+  let variants: ShopifyCatalogVariant[] = []
+  const fromGraphql = await fetchGraphqlCatalog().catch(() => null)
+  if (fromGraphql && fromGraphql.length) {
+    variants = fromGraphql
+  } else {
+    const [active, draft, unlisted] = await Promise.all([
+      fetchRestCatalog('active'),
+      fetchRestCatalog('draft').catch(() => []),
+      fetchRestCatalog('unlisted').catch(() => []),
+    ])
+    variants = [...active, ...draft, ...unlisted]
+  }
+
+  const unique = dedupeVariants(variants)
+  productsCache = { at: now, variants: unique }
+  return unique
 }
 
 function normalizePhone(phone: string): string {
   return String(phone || '').replace(/\s+/g, '').trim()
+}
+
+function discountError(message: string): never {
+  const err = new Error(message) as Error & { status: number }
+  err.status = 400
+  throw err
+}
+
+async function pricedCareLines(items: CreateShopifyOrderLineItem[]): Promise<PricedCareLine[]> {
+  const lines: PricedCareLine[] = []
+  for (let index = 0; index < items.length; index += 1) {
+    const li = items[index]
+    const quantity = Math.max(1, Math.floor(Number(li.quantity) || 1))
+    if (li.variantId) {
+      const json = await shopifyFetch(`/variants/${Number(li.variantId)}.json`)
+      const variant = json?.variant
+      if (!variant?.id) discountError('A selected product variant no longer exists')
+      lines.push({
+        index,
+        price: Number(variant.price || 0),
+        quantity,
+        productId: Number(variant.product_id || 0),
+        variantId: Number(variant.id),
+      })
+      continue
+    }
+    lines.push({
+      index,
+      price: Number(li.price || 0),
+      quantity,
+      productId: 0,
+      variantId: 0,
+    })
+  }
+  return lines
+}
+
+async function lookupDiscountCode(code: string) {
+  const lookupUrl = `https://${SHOP_DOMAIN}/admin/api/${API_VERSION}/discount_codes/lookup.json?code=${encodeURIComponent(code)}`
+  const res = await fetch(lookupUrl, {
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Shopify-Access-Token': ADMIN_TOKEN!,
+    },
+    redirect: 'manual',
+    cache: 'no-store',
+  })
+  if (res.status === 404) discountError(`Coupon ${code} was not found`)
+
+  let discountCode: any = null
+  let priceRuleFromLocation: string | null = null
+  if (res.status >= 300 && res.status < 400) {
+    const location = res.headers.get('location')
+    if (!location) discountError(`Coupon ${code} was not found`)
+    const next = new URL(location, `https://${SHOP_DOMAIN}`)
+    priceRuleFromLocation = next.searchParams.get('price_rule_id')
+    const pathMatch = next.pathname.match(/\/price_rules\/(\d+)/)
+    if (!priceRuleFromLocation && pathMatch) priceRuleFromLocation = pathMatch[1]
+    const path = `${next.pathname.replace(/^\/admin\/api\/[^/]+/, '')}${next.search}`
+    discountCode = (await shopifyFetch(path))?.discount_code
+  } else if (res.ok) {
+    const json = await res.json().catch(() => null)
+    discountCode = json?.discount_code
+  } else {
+    discountError(`Coupon ${code} was not found`)
+  }
+
+  const priceRuleId = discountCode?.price_rule_id || priceRuleFromLocation
+  if (!priceRuleId) discountError(`Coupon ${code} was not found`)
+  const rule = (await shopifyFetch(`/price_rules/${priceRuleId}.json`))?.price_rule
+  if (!rule) discountError(`Coupon ${code} was not found`)
+  return { discountCode, rule }
+}
+
+async function assertCouponStillAvailable(code: string, rule: any, email?: string | null) {
+  const now = Date.now()
+  if (rule.starts_at && Date.parse(rule.starts_at) > now) {
+    discountError(`Coupon ${code} is not active yet`)
+  }
+  if (rule.ends_at && Date.parse(rule.ends_at) < now) {
+    discountError(`Coupon ${code} has expired`)
+  }
+  if (!rule.once_per_customer) return
+  const customerEmail = String(email || '').trim()
+  if (!customerEmail) {
+    discountError(`Coupon ${code} is once per customer. Enter the customer email so it can be checked.`)
+  }
+  const tag = couponTag(code).toLowerCase()
+  const json = await shopifyFetch(
+    `/orders.json?status=any&limit=50&fields=id,discount_codes,tags,email&email=${encodeURIComponent(customerEmail)}`,
+  )
+  const used = (json?.orders || []).some((order: any) => {
+    const codes = (order.discount_codes || []).map((entry: any) =>
+      String(entry?.code || '').toLowerCase(),
+    )
+    const tags = String(order.tags || '').toLowerCase()
+    return codes.includes(code.toLowerCase()) || tags.includes(tag)
+  })
+  if (used) discountError(`This customer has already used coupon ${code}`)
+}
+
+async function resolveCareDiscount(
+  discount: CareOrderDiscount,
+  lineItems: CreateShopifyOrderLineItem[],
+  email?: string | null,
+): Promise<ResolvedCareDiscount> {
+  if (discount.kind === 'custom') return customDraftDiscount(discount, lineItems.length)
+
+  const code = discount.code.trim()
+  if (!code) discountError('Enter a coupon code')
+  const { discountCode, rule } = await lookupDiscountCode(code)
+  if (
+    rule.usage_limit != null &&
+    Number(discountCode?.usage_count || 0) >= Number(rule.usage_limit)
+  ) {
+    discountError(`Coupon ${code} has reached its usage limit`)
+  }
+  await assertCouponStillAvailable(code, rule, email)
+
+  const lines = await pricedCareLines(lineItems)
+  const collections = new Map<number, number[]>()
+  if (rule.target_selection === 'entitled' && (rule.entitled_collection_ids || []).length) {
+    const productIds = [...new Set(lines.map((line) => line.productId).filter(Boolean))]
+    for (const productId of productIds) {
+      const json = await shopifyFetch(`/collects.json?product_id=${productId}&limit=250`)
+      collections.set(
+        productId,
+        (json?.collects || []).map((collect: any) => Number(collect.collection_id)),
+      )
+    }
+  }
+  return discountFromPriceRule(rule, code, lines, collections)
+}
+
+function draftDiscountEntries(draft: any) {
+  return [draft?.applied_discount, ...(draft?.line_items || []).map((line: any) => line?.applied_discount)]
+}
+
+function draftHasDiscount(draft: any) {
+  return draftDiscountEntries(draft).some(
+    (entry) => Number(entry?.amount || 0) > 0 || Number(entry?.value || 0) > 0,
+  )
+}
+
+function draftDiscountAmount(draft: any) {
+  return draftDiscountEntries(draft).reduce(
+    (sum: number, entry: any) => sum + Number(entry?.amount || 0),
+    0,
+  )
+}
+
+async function deleteDraftOrder(id: number | string) {
+  try {
+    await shopifyFetch(`/draft_orders/${id}.json`, { method: 'DELETE' })
+  } catch {
+    // The create call still fails if the discount was not applied.
+  }
 }
 
 function addressPayload(addr: CreateShopifyOrderAddress) {
@@ -271,10 +554,20 @@ export async function createShopifyOrderFromCare(input: CreateShopifyOrderInput)
   ])
   if (input.createdByEmail) tags.add(`care:${input.createdByEmail}`)
 
-  const line_items = input.lineItems.map((li) => {
+  const resolvedDiscount = input.discount
+    ? await resolveCareDiscount(input.discount, input.lineItems, input.email)
+    : null
+  if (resolvedDiscount?.tag) tags.add(resolvedDiscount.tag)
+
+  const line_items = input.lineItems.map((li, index) => {
     const quantity = Math.max(1, Math.floor(Number(li.quantity) || 1))
+    const lineDiscount = resolvedDiscount?.lineDiscounts?.[index]
     if (li.variantId) {
-      return { variant_id: Number(li.variantId), quantity }
+      return {
+        variant_id: Number(li.variantId),
+        quantity,
+        ...(lineDiscount ? { applied_discount: lineDiscount } : {}),
+      }
     }
     const title = String(li.title || '').trim()
     const price = String(li.price || '').trim()
@@ -288,6 +581,7 @@ export async function createShopifyOrderFromCare(input: CreateShopifyOrderInput)
       price,
       quantity,
       requires_shipping: true,
+      ...(lineDiscount ? { applied_discount: lineDiscount } : {}),
     }
   })
 
@@ -303,6 +597,7 @@ export async function createShopifyOrderFromCare(input: CreateShopifyOrderInput)
 
   const noteParts = [
     input.note?.trim() || '',
+    resolvedDiscount?.summary || '',
     input.createdByEmail ? `Created by care: ${input.createdByEmail}` : '',
   ].filter(Boolean)
 
@@ -316,6 +611,9 @@ export async function createShopifyOrderFromCare(input: CreateShopifyOrderInput)
       shipping_address: shipping,
       billing_address: billing,
       use_customer_default_address: false,
+      ...(resolvedDiscount?.orderDiscount
+        ? { applied_discount: resolvedDiscount.orderDiscount }
+        : {}),
     },
   }
 
@@ -328,6 +626,11 @@ export async function createShopifyOrderFromCare(input: CreateShopifyOrderInput)
     const err = new Error('Shopify did not return a draft order') as Error & { status: number }
     err.status = 502
     throw err
+  }
+
+  if (resolvedDiscount && !draftHasDiscount(draft)) {
+    await deleteDraftOrder(draft.id)
+    discountError('Shopify did not apply that discount. Check the coupon, or enter a custom amount.')
   }
 
   const paymentPending = input.payment === 'cod'
@@ -359,5 +662,12 @@ export async function createShopifyOrderFromCare(input: CreateShopifyOrderInput)
     order: fullOrder,
     payment: input.payment,
     invoiceUrl: draft.invoice_url || completed?.draft_order?.invoice_url || null,
+    discountAmount:
+      fullOrder?.total_discounts != null
+        ? String(fullOrder.total_discounts)
+        : resolvedDiscount
+          ? String(draftDiscountAmount(draft))
+          : null,
+    discountSummary: resolvedDiscount?.summary || null,
   }
 }

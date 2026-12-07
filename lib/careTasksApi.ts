@@ -346,6 +346,8 @@ export type ShopifyCatalogVariant = {
   sku: string
   price: string
   available: boolean
+  status?: string
+  listed?: boolean
 }
 
 export async function listShopifyCareProducts(q?: string): Promise<{
@@ -386,11 +388,16 @@ export async function createShopifyCareOrder(body: {
     quantity: number
     price?: string
   }>
+  discount?:
+    | { kind: 'code'; code: string }
+    | { kind: 'custom'; valueType: 'percentage' | 'fixed_amount'; value: string }
 }): Promise<{
   orderId: number | string | null
   orderName: string | null
   payment: string
   invoiceUrl: string | null
+  discountAmount: string | null
+  discountSummary: string | null
   createdBy: { email: string; name: string } | null
   order: {
     id: number
@@ -410,6 +417,8 @@ export async function createShopifyCareOrder(body: {
     orderName: data.orderName || null,
     payment: data.payment || body.payment,
     invoiceUrl: data.invoiceUrl || null,
+    discountAmount: data.discountAmount || null,
+    discountSummary: data.discountSummary || null,
     createdBy: data.createdBy || null,
     order: data.order || null,
   }

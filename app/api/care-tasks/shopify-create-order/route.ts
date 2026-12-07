@@ -2,8 +2,22 @@ export const dynamic = 'force-dynamic'
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createShopifyOrderFromCare } from '@/src/services/shopifyCareOrders'
+import type { CareOrderDiscount } from '@/src/services/careOrderDiscount'
 import { canAccessCareTasksApi, requireSession } from '@/src/services/careTasks/session'
 import { OrderRepository } from '@/src/repositories/orderRepository'
+
+function parseCareDiscount(raw: any): CareOrderDiscount | null {
+  if (!raw || typeof raw !== 'object') return null
+  if (raw.kind === 'code') {
+    const code = String(raw.code || '').trim()
+    return code ? { kind: 'code', code } : null
+  }
+  if (raw.kind === 'custom') {
+    const valueType = raw.valueType === 'fixed_amount' ? 'fixed_amount' : 'percentage'
+    return { kind: 'custom', valueType, value: String(raw.value ?? '') }
+  }
+  return null
+}
 
 /** Create a Shopify order (via draft → complete) for care executives. */
 export async function POST(req: NextRequest) {
@@ -17,6 +31,7 @@ export async function POST(req: NextRequest) {
     const payment = body.payment === 'paid' ? 'paid' : 'cod'
     const lineItems = Array.isArray(body.lineItems) ? body.lineItems : []
     const shipping = body.shipping || {}
+    const discount = parseCareDiscount(body.discount)
 
     const result = await createShopifyOrderFromCare({
       email: body.email || null,
@@ -43,6 +58,7 @@ export async function POST(req: NextRequest) {
         price: li.price != null ? String(li.price) : undefined,
       })),
       createdByEmail: session.email,
+      discount,
     })
 
     if (result.order?.id) {
@@ -63,6 +79,8 @@ export async function POST(req: NextRequest) {
       draftId: result.draftId,
       payment: result.payment,
       invoiceUrl: result.invoiceUrl,
+      discountAmount: result.discountAmount,
+      discountSummary: result.discountSummary,
       createdBy: {
         email: session.email,
         name: session.name || session.email?.split('@')[0] || 'Care agent',
