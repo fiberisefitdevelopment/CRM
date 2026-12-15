@@ -111,10 +111,11 @@ export async function stampLiveLogisticsOntoOrders(orders: any[]): Promise<any[]
 
   let airExpress = 0
   let shipway = 0
+  const priorById = new Map((getCachedOrders() || []).map((order) => [String(order.id), order]))
   const stamped = orders.map((order) => {
     let row = order
     if (ae?.logisticsByKey.size) {
-      const next = enrichOrderWithAirExpress(row, ae)
+      const next = enrichOrderWithAirExpress(row, ae, priorById.get(String(row.id)))
       if (next.airExpressOrderId && !row.airExpressOrderId) airExpress++
       row = next
     }
@@ -511,6 +512,12 @@ export function getCachedOrdersFiltered(
   if (!base) return []
 
   let list = base
+  if (filters.airExpressIndex) {
+    list = list.map((order) => enrichOrderWithAirExpress(order, filters.airExpressIndex))
+  }
+  if (filters.shipwayIndex) {
+    list = list.map((order) => enrichOrderWithShipway(order, filters.shipwayIndex))
+  }
 
   // Filter test orders first
   const tab = filters.tab || 'all'

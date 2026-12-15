@@ -221,7 +221,8 @@ export async function GET(_req: NextRequest) {
 
       let airExpressIndex = null
       let shipwayIndex = null
-      const needAeIndex = orderStatusView || logistics === 'air_express'
+      // Always overlay the live Aaysh docket so an admin edit shows on the orders list.
+      const needAeIndex = true
       const needShipwayIndex = orderStatusView || logistics === 'shipway'
       if (needAeIndex || needShipwayIndex) {
         try {

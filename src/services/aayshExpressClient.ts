@@ -1,3 +1,5 @@
+import { messageFromHttpErrorBody } from '@/src/utils/apiErrorMessage'
+
 let cachedToken: string | null = null
 let cachedTokenExpiresAt: number | null = null
 
@@ -130,7 +132,9 @@ async function getAuthToken(): Promise<string> {
 
   if (!res.ok) {
     const text = await res.text().catch(() => '')
-    throw new Error(`Aaysh Express auth failed: ${res.status} ${res.statusText} ${text}`)
+    throw new Error(
+      messageFromHttpErrorBody(text, `Could not sign in to Air Express (${res.status}).`),
+    )
   }
 
   const data = (await res.json()) as {
@@ -152,7 +156,7 @@ async function getAuthToken(): Promise<string> {
 async function parseResponse(res: Response): Promise<any> {
   if (!res.ok) {
     const text = await res.text().catch(() => '')
-    throw new Error(`Aaysh Express request failed: ${res.status} ${res.statusText} ${text}`)
+    throw new Error(messageFromHttpErrorBody(text, `Air Express request failed (${res.status}).`))
   }
 
   const contentType = res.headers.get('content-type') || ''

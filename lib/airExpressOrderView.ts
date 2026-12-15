@@ -102,7 +102,30 @@ export function formatAirExpressDate(value?: string | null): string {
 
 export function airExpressAwb(order: any): string {
   const shipment = airExpressShipment(order)
-  return String(shipment.awb || shipment.awbNumber || shipment.awb_code || order?.awb || order?.awb_code || '').trim()
+  const first = order?.shipments?.[0]
+  return String(
+    order?.docketNumber ||
+      order?.docket_number ||
+      order?.docketNo ||
+      order?.docket ||
+      shipment?.docketNumber ||
+      shipment?.docket_number ||
+      shipment?.docketNo ||
+      shipment?.docket ||
+      first?.docketNumber ||
+      first?.docket_number ||
+      first?.docket ||
+      shipment?.awbNumber ||
+      shipment?.awb_number ||
+      first?.awbNumber ||
+      order?.awbNumber ||
+      order?.awb_number ||
+      shipment?.awb ||
+      shipment?.awb_code ||
+      order?.awb ||
+      order?.awb_code ||
+      '',
+  ).trim()
 }
 
 export function airExpressCourier(order: any): string {

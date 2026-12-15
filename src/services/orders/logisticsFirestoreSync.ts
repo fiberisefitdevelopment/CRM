@@ -138,10 +138,25 @@ function buildAirExpressLogisticsMergePayload(
   nowIso: string,
 ): Record<string, any> {
   const awb =
-    aeShipment?.awb ||
+    aeShipment?.docketNumber ||
+    aeShipment?.docket_number ||
+    aeShipment?.docketNo ||
+    aeShipment?.docket ||
+    aeOrder?.docketNumber ||
+    aeOrder?.docket_number ||
+    aeOrder?.docketNo ||
+    aeOrder?.docket ||
+    aeOrder?.shipment?.docketNumber ||
+    aeOrder?.shipment?.docket_number ||
+    aeOrder?.shipment?.docket ||
     aeShipment?.awbNumber ||
-    aeOrder?.awb ||
+    aeShipment?.awb_number ||
     aeOrder?.awbNumber ||
+    aeOrder?.awb_number ||
+    aeOrder?.shipment?.awbNumber ||
+    aeShipment?.awb ||
+    aeOrder?.awb ||
+    aeOrder?.shipment?.awb ||
     null
   const trackingUrl =
     aeShipment?.trackingUrl ||

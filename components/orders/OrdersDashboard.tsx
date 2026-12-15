@@ -1,7 +1,7 @@
 'use client'
 
 import { apiFetch } from '@/lib/auth'
-import { useEffect, useState, useCallback, useRef, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, useCallback, useRef, type CSSProperties, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { getPaymentLabel, isCodOrder } from '@/src/utils/orderPayment'
 import {
@@ -28,6 +28,8 @@ import {
   Compass,
   ArrowLeftRight,
   CheckCircle2,
+  Check,
+  ChevronDown,
   ChevronRight,
   Activity,
   Plane,
@@ -49,6 +51,7 @@ import { AirExpressDocumentsButtons } from '@/components/orders/AirExpressDocume
 import { ShipwayBadge } from '@/components/orders/ShipwayBadge'
 import type { CareOrderTagEntry } from '@/src/utils/careOrderTags'
 import { isAirExpressOrder } from '@/src/utils/airExpressOrder'
+import { formatApiErrorMessage } from '@/src/utils/apiErrorMessage'
 import {
   downloadAirExpressDocument,
   openAirExpressPdf,
@@ -169,6 +172,43 @@ function Badge({ label, variant = 'default' }: { label: string; variant?: 'green
 
 function orderTrackingNumber(order: ShopifyOrder | any): string {
   return String(order?.fulfillments?.[0]?.tracking_number || '').trim()
+}
+
+function previousDocketNumber(order: ShopifyOrder | any): string {
+  const previous = String(order?.previousDocketNumber || '').trim()
+  const current = orderTrackingNumber(order)
+  if (!previous || !current || previous === current) return ''
+  return previous
+}
+
+function DocketNumberLine({
+  order,
+  awbNumber,
+  onOpen,
+}: {
+  order: ShopifyOrder | any
+  awbNumber: string
+  onOpen: () => void
+}) {
+  const previous = previousDocketNumber(order)
+  return (
+    <div className="font-normal" onClick={(e) => e.stopPropagation()}>
+      <div className="flex items-center gap-1.5">
+        <span className="text-white/40">Docket:</span>
+        <span
+          onClick={onOpen}
+          className="font-mono text-purple-300 hover:text-purple-200 cursor-pointer underline"
+        >
+          {awbNumber}
+        </span>
+      </div>
+      {previous ? (
+        <p className="mt-1 text-[10px] leading-4 text-amber-300">
+          Previous docket: <span className="font-mono">{previous}</span>
+        </p>
+      ) : null}
+    </div>
+  )
 }
 
 /** No courier has been assigned yet, so the order can still be shipped. */
@@ -931,7 +971,7 @@ export function OrdersPanel({
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        throw new Error(data.error || `Ship failed (${res.status})`)
+        throw new Error(formatApiErrorMessage(data.error || data, `Ship failed (${res.status})`))
       }
 
       if (data.order) {
@@ -967,7 +1007,7 @@ export function OrdersPanel({
         // local patch already applied
       }
     } catch (err: any) {
-      triggerNotification('error', err?.message || 'Failed to ship on Shiprocket')
+      triggerNotification('error', formatApiErrorMessage(err, 'Failed to ship on Shiprocket'))
     } finally {
       setActionLoadingOrderId(null)
       setShipLoadingProvider(null)
@@ -988,7 +1028,9 @@ export function OrdersPanel({
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
-        throw new Error(data.error || `Air Express ship failed (${res.status})`)
+        throw new Error(
+          formatApiErrorMessage(data.error || data, `Air Express ship failed (${res.status})`),
+        )
       }
 
       if (data.order) {
@@ -1024,7 +1066,7 @@ export function OrdersPanel({
         // local patch already applied
       }
     } catch (err: any) {
-      triggerNotification('error', err?.message || 'Failed to ship on Air Express')
+      triggerNotification('error', formatApiErrorMessage(err, 'Failed to ship on Air Express'))
     } finally {
       setActionLoadingOrderId(null)
       setShipLoadingProvider(null)
@@ -1070,7 +1112,7 @@ export function OrdersPanel({
         // local patch already applied
       }
     } catch (err: any) {
-      triggerNotification('error', err?.message || 'Failed to ship on Shipway')
+      triggerNotification('error', formatApiErrorMessage(err, 'Failed to ship on Shipway'))
     } finally {
       setActionLoadingOrderId(null)
       setShipLoadingProvider(null)
@@ -1160,8 +1202,11 @@ export function OrdersPanel({
 
   // Helper notification bubble
   const triggerNotification = (type: 'success' | 'error', text: string) => {
-    setActionMessage({ type, text })
-    setTimeout(() => setActionMessage(null), 5000)
+    setActionMessage({
+      type,
+      text: type === 'error' ? formatApiErrorMessage(text) : text,
+    })
+    setTimeout(() => setActionMessage(null), type === 'error' ? 8000 : 5000)
   }
 
   // ── Toggle Test Order ──
@@ -1575,15 +1620,21 @@ export function OrdersPanel({
           
           {/* Action toast feedback */}
           {actionMessage && (
-            <div className={`fixed bottom-4 right-4 z-50 flex items-center gap-3 px-4 py-3 rounded-xl border shadow-xl animate-fade-in ${
-              actionMessage.type === 'success'
-                ? 'bg-green-950/90 border-green-500/50 text-green-300'
-                : 'bg-red-950/90 border-red-500/50 text-red-300'
-            }`}>
-              <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-400" />
-              <span className="text-sm font-medium">{actionMessage.text}</span>
-              <button onClick={() => setActionMessage(null)} className="hover:opacity-75">
-                <X className="w-4 h-4 ml-1" />
+            <div
+              className={`fixed bottom-4 right-4 z-50 w-[min(28rem,calc(100vw-2rem))] flex items-start gap-3 px-4 py-3 rounded-xl border shadow-xl ${
+                actionMessage.type === 'success'
+                  ? 'bg-white border-emerald-200 text-emerald-800'
+                  : 'bg-white border-red-200 text-red-800'
+              }`}
+            >
+              {actionMessage.type === 'success' ? (
+                <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600 mt-0.5" />
+              ) : (
+                <AlertCircle className="w-5 h-5 shrink-0 text-red-600 mt-0.5" />
+              )}
+              <p className="text-sm font-medium leading-5 flex-1 break-words">{actionMessage.text}</p>
+              <button type="button" onClick={() => setActionMessage(null)} className="hover:opacity-75 shrink-0" aria-label="Dismiss">
+                <X className="w-4 h-4" />
               </button>
             </div>
           )}
@@ -1611,6 +1662,22 @@ export function OrdersPanel({
                 {isOffline ? 'Offline' : 'Live'}
               </span>
             </div>
+          </div>
+
+          <div
+            className="mb-5 rounded-xl border px-4 py-3 text-sm"
+            style={{
+              backgroundColor: 'var(--card)',
+              borderColor: 'var(--border)',
+              color: 'var(--foreground-muted)',
+            }}
+          >
+            <p className="font-semibold" style={{ color: 'var(--foreground)' }}>
+              Air Express docket updates
+            </p>
+            <p className="mt-1 leading-5">
+              If a docket number is changed in Aaysh, refresh this page. It can take up to 5 minutes to show here. A changed order lists the current docket and the previous docket in the orders table.
+            </p>
           </div>
 
           {isOffline && (
@@ -2717,15 +2784,11 @@ export function OrdersPanel({
                                       <Truck className="w-3.5 h-3.5 text-purple-400 shrink-0" />
                                       {courierName}
                                     </span>
-                                    <div className="flex items-center gap-1.5 font-normal" onClick={(e) => e.stopPropagation()}>
-                                      <span className="text-white/40">AWB#:</span>
-                                      <span
-                                        onClick={() => setActiveTrackingOrder(order)}
-                                        className="font-mono text-purple-300 hover:text-purple-200 cursor-pointer underline"
-                                      >
-                                        {awbNumber}
-                                      </span>
-                                    </div>
+                                    <DocketNumberLine
+                                      order={order}
+                                      awbNumber={awbNumber}
+                                      onOpen={() => setActiveTrackingOrder(order)}
+                                    />
                                     <span className="text-white/40 text-[10px] font-normal mt-0.5">
                                       Assigned: {new Date().toLocaleDateString()} | 09:40 AM
                                     </span>
@@ -2829,15 +2892,11 @@ export function OrdersPanel({
                                       <Truck className="w-3.5 h-3.5 text-purple-400 shrink-0" />
                                       {courierName}
                                     </span>
-                                    <div className="flex items-center gap-1.5 font-normal" onClick={(e) => e.stopPropagation()}>
-                                      <span className="text-white/40">AWB#:</span>
-                                      <span
-                                        onClick={() => setActiveTrackingOrder(order)}
-                                        className="font-mono text-purple-300 hover:text-purple-200 cursor-pointer underline"
-                                      >
-                                        {awbNumber}
-                                      </span>
-                                    </div>
+                                    <DocketNumberLine
+                                      order={order}
+                                      awbNumber={awbNumber}
+                                      onOpen={() => setActiveTrackingOrder(order)}
+                                    />
                                   </div>
                                 </td>
 
@@ -2936,15 +2995,11 @@ export function OrdersPanel({
                                       <Truck className="w-3.5 h-3.5 text-purple-400 shrink-0" />
                                       {courierName}
                                     </span>
-                                    <div className="flex items-center gap-1.5 font-normal" onClick={(e) => e.stopPropagation()}>
-                                      <span className="text-white/40">AWB#:</span>
-                                      <span
-                                        onClick={() => setActiveTrackingOrder(order)}
-                                        className="font-mono text-purple-300 hover:text-purple-200 cursor-pointer underline"
-                                      >
-                                        {awbNumber}
-                                      </span>
-                                    </div>
+                                    <DocketNumberLine
+                                      order={order}
+                                      awbNumber={awbNumber}
+                                      onOpen={() => setActiveTrackingOrder(order)}
+                                    />
                                   </div>
                                 </td>
 
@@ -3019,15 +3074,11 @@ export function OrdersPanel({
                                       <Truck className="w-3.5 h-3.5 text-purple-400 shrink-0" />
                                       {courierName}
                                     </span>
-                                    <div className="flex items-center gap-1.5 font-normal" onClick={(e) => e.stopPropagation()}>
-                                      <span className="text-white/40">AWB#:</span>
-                                      <span
-                                        onClick={() => setActiveTrackingOrder(order)}
-                                        className="font-mono text-purple-300 hover:text-purple-200 cursor-pointer underline"
-                                      >
-                                        {awbNumber}
-                                      </span>
-                                    </div>
+                                    <DocketNumberLine
+                                      order={order}
+                                      awbNumber={awbNumber}
+                                      onOpen={() => setActiveTrackingOrder(order)}
+                                    />
                                   </div>
                                 </td>
 
@@ -4088,11 +4139,19 @@ export function OrdersPanel({
                       <span>{activeDetailOrder.fulfillments?.[0]?.tracking_company}</span>
                     </div>
                     <div className="flex justify-between gap-4">
-                      <span className="order-drawer-muted font-normal">AWB Number</span>
+                      <span className="order-drawer-muted font-normal">Current docket</span>
                       <span className="font-mono text-purple-600 dark:text-purple-300 underline cursor-pointer hover:opacity-80" onClick={() => { setActiveDetailOrder(null); setActiveTrackingOrder(activeDetailOrder); }}>
                         {activeDetailOrder.fulfillments?.[0]?.tracking_number}
                       </span>
                     </div>
+                    {previousDocketNumber(activeDetailOrder) ? (
+                      <div className="flex justify-between gap-4">
+                        <span className="order-drawer-muted font-normal">Previous docket</span>
+                        <span className="font-mono text-amber-600 dark:text-amber-300">
+                          {previousDocketNumber(activeDetailOrder)}
+                        </span>
+                      </div>
+                    ) : null}
                     {isAeShippedOrder(activeDetailOrder) && (activeDetailOrder.airExpressShipmentId || activeDetailOrder.fulfillments?.[0]?.id) && (
                       <div className="flex justify-between gap-4">
                         <span className="order-drawer-muted font-normal">Shipment ID</span>
@@ -4227,6 +4286,127 @@ export function OrdersPanel({
   )
 }
 
+function RowsPerPageSelect({
+  value,
+  options,
+  onChange,
+}: {
+  value: number
+  options: readonly number[]
+  onChange: (size: number) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const btnRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [menuStyle, setMenuStyle] = useState<CSSProperties>({})
+
+  const place = useCallback(() => {
+    const btn = btnRef.current
+    if (!btn) return
+    const rect = btn.getBoundingClientRect()
+    setMenuStyle({
+      position: 'fixed',
+      left: rect.left,
+      bottom: window.innerHeight - rect.top + 6,
+      width: Math.max(rect.width, 96),
+      zIndex: 40,
+    })
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    place()
+  }, [open, place])
+
+  useEffect(() => {
+    if (!open) return
+    const onDoc = (event: MouseEvent) => {
+      const target = event.target as Node
+      if (btnRef.current?.contains(target) || menuRef.current?.contains(target)) return
+      setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onDoc)
+    document.addEventListener('keydown', onKey)
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      document.removeEventListener('mousedown', onDoc)
+      document.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [open, place])
+
+  return (
+    <div className="relative">
+      <button
+        ref={btnRef}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label="Rows per page"
+        onClick={() => setOpen((current) => !current)}
+        className="inline-flex h-8 min-w-[4.75rem] items-center justify-between gap-2 rounded-lg border pl-2.5 pr-2 text-xs font-medium outline-none"
+        style={{
+          backgroundColor: 'var(--card)',
+          borderColor: open ? 'var(--foreground)' : 'var(--border)',
+          color: 'var(--foreground)',
+        }}
+      >
+        <span>{value}</span>
+        <ChevronDown
+          className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {open ? (
+        <div
+          ref={menuRef}
+          role="listbox"
+          className="overflow-hidden rounded-lg border py-1 shadow-lg"
+          style={{
+            ...menuStyle,
+            backgroundColor: 'var(--card)',
+            borderColor: 'var(--border)',
+          }}
+        >
+          {options.map((n) => {
+            const active = n === value
+            return (
+              <button
+                key={n}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onClick={() => {
+                  onChange(n)
+                  setOpen(false)
+                }}
+                className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs font-medium"
+                style={{
+                  backgroundColor: active ? '#0F172A' : 'transparent',
+                  color: active ? '#ffffff' : 'var(--foreground)',
+                }}
+                onMouseEnter={(event) => {
+                  if (!active) event.currentTarget.style.backgroundColor = 'var(--sidebar-hover-bg)'
+                }}
+                onMouseLeave={(event) => {
+                  if (!active) event.currentTarget.style.backgroundColor = 'transparent'
+                }}
+              >
+                <span>{n}</span>
+                {active ? <Check className="h-3.5 w-3.5 shrink-0" /> : <span className="h-3.5 w-3.5 shrink-0" />}
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 function OrdersSectionPager({
   start,
   end,
@@ -4271,18 +4451,11 @@ function OrdersSectionPager({
         </p>
         <label className="inline-flex items-center gap-2 text-[13px]" style={{ color: 'var(--foreground-muted)' }}>
           <span>Rows</span>
-          <select
+          <RowsPerPageSelect
             value={pageSize}
-            onChange={(e) => onPageSizeChange(Number(e.target.value))}
-            className="h-8 rounded-lg border px-2 text-xs font-medium outline-none"
-            style={controlStyle}
-          >
-            {pageSizeOptions.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
+            options={pageSizeOptions}
+            onChange={onPageSizeChange}
+          />
         </label>
       </div>
 

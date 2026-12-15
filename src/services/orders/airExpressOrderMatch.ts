@@ -56,20 +56,50 @@ function extractAeOrderId(row: any): string | null {
   return s || null
 }
 
+function firstText(...values: unknown[]): string | null {
+  for (const value of values) {
+    const text = String(value ?? '').trim()
+    if (text) return text
+  }
+  return null
+}
+
+/** Aaysh admin edits the docket; list rows expose it under several names. */
+export function extractAayshDocket(row: any): string | null {
+  const shipment = row?.shipment
+  const firstShipment = row?.shipments?.[0]
+  return firstText(
+    row?.docketNumber,
+    row?.docket_number,
+    row?.docketNo,
+    row?.docket_no,
+    row?.docket,
+    shipment?.docketNumber,
+    shipment?.docket_number,
+    shipment?.docketNo,
+    shipment?.docket_no,
+    shipment?.docket,
+    firstShipment?.docketNumber,
+    firstShipment?.docket_number,
+    firstShipment?.docket,
+    row?.awbNumber,
+    row?.awb_number,
+    shipment?.awbNumber,
+    shipment?.awb_number,
+    firstShipment?.awbNumber,
+    firstShipment?.awb_number,
+    row?.awb,
+    row?.awb_code,
+    row?.last_mile_awb,
+    shipment?.awb,
+    shipment?.awb_code,
+    firstShipment?.awb,
+    firstShipment?.awb_code,
+  )
+}
+
 function extractAwb(row: any): string | null {
-  const awb =
-    row?.awbNumber ??
-    row?.awb_number ??
-    row?.awb ??
-    row?.awb_code ??
-    row?.last_mile_awb ??
-    row?.shipment?.awb ??
-    row?.shipment?.awbNumber ??
-    row?.shipment?.awb_code ??
-    row?.shipments?.[0]?.awb ??
-    row?.shipments?.[0]?.awbNumber
-  const s = String(awb || '').trim()
-  return s || null
+  return extractAayshDocket(row)
 }
 
 function extractCourier(row: any): string | null {
@@ -146,9 +176,13 @@ function mergeLogistics(
   next: AirExpressLogistics,
 ): AirExpressLogistics {
   if (!prev) return next
-  // Prefer rows that already have an AWB / richer courier data
+  // A later row with a docket replaces the one saved earlier. Shipment rows
+  // are indexed after orders, so an admin docket edit on the shipment wins.
   const prevScore = (prev.awb ? 2 : 0) + (prev.courier ? 1 : 0) + (prev.shipmentId ? 1 : 0)
   const nextScore = (next.awb ? 2 : 0) + (next.courier ? 1 : 0) + (next.shipmentId ? 1 : 0)
+  if (next.awb && next.awb !== prev.awb) {
+    return { ...prev, ...next, awb: next.awb }
+  }
   return nextScore >= prevScore ? { ...prev, ...next, awb: next.awb || prev.awb } : prev
 }
 
@@ -182,6 +216,15 @@ function addRowToIndex(index: AirExpressMatchIndex, row: any) {
   }
 }
 
+function listPageMeta(data: unknown): { totalPages: number; perPage: number } {
+  const body = data as { meta?: { pagination?: Record<string, unknown> }; pagination?: Record<string, unknown> }
+  const pagination = body?.meta?.pagination || body?.pagination || {}
+  return {
+    totalPages: Number(pagination.total_pages || pagination.totalPages || 0) || 0,
+    perPage: Number(pagination.per_page || pagination.perPage || 0) || 0,
+  }
+}
+
 async function fetchAllPages(
   fetchPage: (page: number) => Promise<unknown>,
   maxPages = 50,
@@ -192,7 +235,10 @@ async function fetchAllPages(
     const list = normalizeAayshListResponse(res)
     if (!list.length) break
     all.push(...list)
-    if (list.length < 100) break
+    const { totalPages, perPage } = listPageMeta(res)
+    if (totalPages > 0 && page >= totalPages) break
+    const pageSize = perPage || 100
+    if (list.length < pageSize) break
   }
   return all
 }
@@ -314,9 +360,17 @@ export function resolveAirExpressLogisticsForOrder(
  * Stamp airExpressOrderId + fulfillments/AWB from live Aaysh index so
  * Not Shipped / Ready for Pickup / In Transit cards bucket correctly.
  */
+function isAirExpressTrail(order: any): boolean {
+  if (!order) return false
+  if (order.logistics === 'air_express' || order.airExpressOrderId || order.air_express_order_id) return true
+  const company = String(order?.fulfillments?.[0]?.tracking_company || '').toLowerCase()
+  return company.includes('air express') || company.includes('aaysh') || company.includes('trackon')
+}
+
 export function enrichOrderWithAirExpress(
   order: any,
   index?: AirExpressMatchIndex | null,
+  prior?: any,
 ): any {
   if (!order) return order
 
@@ -332,12 +386,28 @@ export function enrichOrderWithAirExpress(
       order?.awb ||
       '',
   ).trim()
+  const priorAwb = String(
+    prior?.fulfillments?.[0]?.tracking_number ||
+      prior?.awb ||
+      prior?.tracking_number ||
+      '',
+  ).trim()
+  const rememberedPrevious = String(prior?.previousDocketNumber || order.previousDocketNumber || '').trim()
+  const storedAwb = (isAirExpressTrail(prior) ? priorAwb : '') || existingAwb
+  // Live Aaysh docket wins, including when an admin replaced the original number.
   const awb = logistics?.awb || existingAwb || null
+  const previousDocketNumber =
+    awb && storedAwb && awb !== storedAwb
+      ? storedAwb
+      : rememberedPrevious && awb && rememberedPrevious !== awb
+        ? rememberedPrevious
+        : ''
   const hasAwb = Boolean(awb)
   const shipmentStatus = mapAayshStatusToShipmentStatus(logistics?.status, hasAwb)
   const courier = logistics?.courier || order?.fulfillments?.[0]?.tracking_company || 'Air Express'
 
   let next = { ...order }
+  if (previousDocketNumber) next.previousDocketNumber = previousDocketNumber
   if (aeId) next.airExpressOrderId = aeId
   if (logistics?.shipmentId) next.airExpressShipmentId = logistics.shipmentId
 
@@ -359,12 +429,16 @@ export function enrichOrderWithAirExpress(
       ...next,
       fulfillment_status: 'fulfilled',
       logistics: next.logistics || 'air_express',
+      awb,
+      tracking_number: awb,
+      previousDocketNumber: previousDocketNumber || null,
       fulfillments: [
         {
           ...(order.fulfillments?.[0] || {}),
           id: Number(logistics?.shipmentId) || order.fulfillments?.[0]?.id || Date.now(),
           status: 'success',
           tracking_number: awb,
+          awb,
           tracking_company: courier,
           shipment_status: effectiveStatus,
           shipment_status_reason:

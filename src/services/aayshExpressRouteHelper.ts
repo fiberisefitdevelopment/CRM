@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { formatApiErrorMessage } from '@/src/utils/apiErrorMessage'
 
 function isPdfBody(result: unknown): result is ArrayBuffer | Uint8Array | Buffer {
   if (result instanceof ArrayBuffer) return true
@@ -36,8 +37,10 @@ export async function withAayshAuth(
 
     return NextResponse.json(result)
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Air Express request failed'
+    const message = formatApiErrorMessage(error, 'Air Express request failed')
     console.error('Air Express API error:', error)
-    return NextResponse.json({ error: message }, { status: 500 })
+    const status =
+      /non-serviceable|embargo|pincode/i.test(message) ? 400 : 500
+    return NextResponse.json({ error: message }, { status })
   }
 }
