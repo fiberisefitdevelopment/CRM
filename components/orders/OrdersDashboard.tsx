@@ -58,6 +58,11 @@ import {
 } from '@/lib/airExpressApi'
 import { fetchShipwayCourierOptions, shipOrderViaShipway } from '@/lib/shipwayApi'
 import type { AayshPdfType } from '@/src/services/aayshExpressClient'
+import {
+  suggestAayshShipPackage,
+  type AayshShipLine,
+} from '@/src/services/orders/buildAayshOrderFromShopify'
+import type { ShippingCatalogEntry } from '@/src/services/productShippingCatalog'
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
@@ -489,7 +494,21 @@ export function OrdersPanel({
   // Modal / Drawer Trigger States
   const [activeCourierOrder, setActiveCourierOrder] = useState<ShopifyOrder | null>(null)
   const [shipLoadingProvider, setShipLoadingProvider] = useState<'shiprocket' | 'air_express' | 'shipway' | null>(null)
-  const [shipModalStep, setShipModalStep] = useState<'provider' | 'rates'>('provider')
+  const [shipModalStep, setShipModalStep] = useState<'provider' | 'rates' | 'preview'>('provider')
+  const [shipPackage, setShipPackage] = useState<{
+    weight: string
+    length: string
+    breadth: string
+    height: string
+    items: AayshShipLine[]
+    weightFromProducts: boolean
+    missingProductWeight: boolean
+    missingDimensions: boolean
+    packageSource: 'catalog' | 'shopify' | 'default'
+    weightTouched: boolean
+  } | null>(null)
+  const [shipPackageError, setShipPackageError] = useState<string | null>(null)
+  const [shippingCatalog, setShippingCatalog] = useState<ShippingCatalogEntry[] | null>(null)
   const [shipSelectedProvider, setShipSelectedProvider] = useState<'shiprocket' | 'air_express' | 'shipway' | null>(null)
   const [shipRatesLoading, setShipRatesLoading] = useState(false)
   const [shipRatesError, setShipRatesError] = useState<string | null>(null)
@@ -884,7 +903,22 @@ export function OrdersPanel({
     }
   }, [invalidatePageCache, fetchOrdersPage])
 
+  useEffect(() => {
+    let cancelled = false
+    apiFetch('/api/product-catalog?view=entries')
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled) setShippingCatalog(Array.isArray(data.entries) ? data.entries : [])
+      })
+      .catch(() => {
+        if (!cancelled) setShippingCatalog([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
+  const packageField = (value: number | null) => (value == null ? '' : String(value))
 
   // ── Logistics Actions ──
 
@@ -897,6 +931,47 @@ export function OrdersPanel({
     setShipCourierOptions([])
     setSelectedShipOptionId(null)
     setShipLoadingProvider(null)
+    setShipPackage(null)
+    setShipPackageError(null)
+  }
+
+  const openAirExpressPreview = (order: ShopifyOrder) => {
+    const suggested = suggestAayshShipPackage(order, shippingCatalog)
+    setShipPackage({
+      weight: packageField(suggested.weightKg),
+      length: packageField(suggested.length),
+      breadth: packageField(suggested.breadth),
+      height: packageField(suggested.height),
+      items: suggested.items,
+      weightFromProducts: suggested.weightFromProducts,
+      missingProductWeight: suggested.missingProductWeight,
+      missingDimensions: suggested.missingDimensions,
+      packageSource: suggested.packageSource,
+      weightTouched: false,
+    })
+    setShipPackageError(null)
+    setShipModalStep('preview')
+  }
+
+  const updateShipItemQuantity = (index: number, quantity: string) => {
+    setShipPackage((current) => {
+      if (!current) return current
+      const digits = quantity.replace(/[^\d]/g, '')
+      const items = current.items.map((item, itemIndex) =>
+        itemIndex === index ? { ...item, quantity: digits === '' ? 0 : Number(digits) } : item,
+      )
+      const next = { ...current, items }
+      if (current.weightTouched) return next
+      const suggested = suggestAayshShipPackage({ line_items: items }, shippingCatalog)
+      return {
+        ...next,
+        weight: packageField(suggested.weightKg),
+        weightFromProducts: suggested.weightFromProducts,
+        missingProductWeight: suggested.missingProductWeight,
+        missingDimensions: suggested.missingDimensions,
+        packageSource: suggested.packageSource,
+      }
+    })
   }
 
   const openShipRates = async (provider: ShipLogisticsProvider, order: ShopifyOrder) => {
@@ -1015,7 +1090,24 @@ export function OrdersPanel({
   }
 
   const handleShipViaAirExpress = async (orderId: number, serviceType?: string | null) => {
+    if (!shipPackage) {
+      setShipPackageError('Review the package before shipping.')
+      return
+    }
+    const weight = Number(shipPackage.weight)
+    const length = Number(shipPackage.length)
+    const breadth = Number(shipPackage.breadth)
+    const height = Number(shipPackage.height)
+    if (!(weight > 0) || !(length > 0) || !(breadth > 0) || !(height > 0)) {
+      setShipPackageError('Weight and dimensions must be greater than 0.')
+      return
+    }
+    if (shipPackage.items.some((item) => !(item.quantity > 0))) {
+      setShipPackageError('Each item needs a quantity of at least 1.')
+      return
+    }
     try {
+      setShipPackageError(null)
       setActionLoadingOrderId(orderId)
       setShipLoadingProvider('air_express')
       const res = await apiFetch('/api/air-express/ship-confirmed-order', {
@@ -1024,6 +1116,18 @@ export function OrdersPanel({
         body: JSON.stringify({
           orderId,
           serviceType: serviceType || 'surface',
+          package: {
+            weight,
+            length,
+            breadth,
+            height,
+            items: shipPackage.items.map((item) => ({
+              title: item.title,
+              sku: item.sku,
+              quantity: item.quantity,
+              price: item.price,
+            })),
+          },
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -1121,16 +1225,12 @@ export function OrdersPanel({
 
   const handleConfirmSelectedShip = () => {
     if (!activeCourierOrder || !shipSelectedProvider || !selectedShipOptionId) return
-    const option = shipCourierOptions.find((o) => o.id === selectedShipOptionId)
     if (shipSelectedProvider === 'shiprocket') {
       void handleAssignCourier(activeCourierOrder.id, selectedShipOptionId)
     } else if (shipSelectedProvider === 'shipway') {
       void handleShipViaShipway(activeCourierOrder.id, selectedShipOptionId)
     } else {
-      void handleShipViaAirExpress(
-        activeCourierOrder.id,
-        option?.serviceType || selectedShipOptionId,
-      )
+      openAirExpressPreview(activeCourierOrder)
     }
   }
 
@@ -2664,12 +2764,33 @@ export function OrdersPanel({
                                 {/* Package details */}
                                 <td className="px-6 py-4 text-xs font-medium">
                                   <div className="flex flex-col gap-1 text-white/60">
-                                    <span>Dead wt.: <span className="font-semibold text-white/80">0.45 Kg</span></span>
-                                    <span>Dimensions: <span className="font-semibold text-white/80">15x10x5 (cm)</span></span>
-                                    <div className="flex items-center gap-1 text-[10px] text-yellow-400 font-semibold mt-1">
-                                      <Info className="w-3 h-3 shrink-0" />
-                                      <span>Info missing</span>
-                                    </div>
+                                    {(() => {
+                                      const suggested = suggestAayshShipPackage(order, shippingCatalog)
+                                      return (
+                                        <>
+                                          <span>
+                                            Dead wt.:{' '}
+                                            <span className="font-semibold text-white/80">
+                                              {suggested.weightKg == null ? '—' : `${suggested.weightKg} Kg`}
+                                            </span>
+                                          </span>
+                                          <span>
+                                            Dimensions:{' '}
+                                            <span className="font-semibold text-white/80">
+                                              {suggested.length != null && suggested.breadth != null && suggested.height != null
+                                                ? `${suggested.length}x${suggested.breadth}x${suggested.height} (cm)`
+                                                : 'Not set'}
+                                            </span>
+                                          </span>
+                                          {(suggested.missingProductWeight || suggested.missingDimensions) && (
+                                            <div className="flex items-center gap-1 text-[10px] text-yellow-400 font-semibold mt-1">
+                                              <Info className="w-3 h-3 shrink-0" />
+                                              <span>Fill in product catalog</span>
+                                            </div>
+                                          )}
+                                        </>
+                                      )
+                                    })()}
                                   </div>
                                 </td>
 
@@ -3522,12 +3643,18 @@ export function OrdersPanel({
               </div>
               <div>
                 <h3 className="text-lg font-bold text-white">
-                  {shipModalStep === 'provider' ? 'Choose Shipping Provider' : 'Select Delivery Partner'}
+                  {shipModalStep === 'provider'
+                    ? 'Choose Shipping Provider'
+                    : shipModalStep === 'preview'
+                      ? 'Review Air Express shipment'
+                      : 'Select Delivery Partner'}
                 </h3>
                 <p className="text-xs text-white/50 font-normal">
                   {shipModalStep === 'provider'
                     ? `Ship order ${activeCourierOrder.name} on the original order (no clone)`
-                    : `${shipProviderLabel(shipSelectedProvider)} · ${activeCourierOrder.name}`}
+                    : shipModalStep === 'preview'
+                      ? `Check weight, size, and quantity, then ship ${activeCourierOrder.name}`
+                      : `${shipProviderLabel(shipSelectedProvider)} · ${activeCourierOrder.name}`}
                 </p>
               </div>
             </div>
@@ -3547,7 +3674,18 @@ export function OrdersPanel({
               </div>
               <div>
                 <p className="text-white/40 font-normal">Weight / Size</p>
-                <p className="font-bold text-white mt-0.5">0.45 Kg (15x10x5 cm)</p>
+                <p className="font-bold text-white mt-0.5">
+                  {shipPackage
+                    ? `${shipPackage.weight || '—'} Kg (${shipPackage.length || '—'}x${shipPackage.breadth || '—'}x${shipPackage.height || '—'} cm)`
+                    : (() => {
+                        const suggested = suggestAayshShipPackage(activeCourierOrder, shippingCatalog)
+                        const size =
+                          suggested.length != null && suggested.breadth != null && suggested.height != null
+                            ? `${suggested.length}x${suggested.breadth}x${suggested.height} cm`
+                            : 'size not set'
+                        return `${suggested.weightKg == null ? '—' : `${suggested.weightKg} Kg`} (${size})`
+                      })()}
+                </p>
               </div>
               <div>
                 <p className="text-white/40 font-normal">COD / Prepaid</p>
@@ -3787,6 +3925,136 @@ export function OrdersPanel({
                         ) : (
                           <Truck className="w-3.5 h-3.5" />
                         )}
+                        {shipSelectedProvider === 'air_express' ? 'Review package' : 'Confirm & Ship'}
+                      </>
+                    )}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {shipModalStep === 'preview' && shipPackage && (
+              <>
+                <div className="flex items-center justify-between mb-3">
+                  <p className="text-xs font-bold uppercase tracking-wider text-white/40">
+                    Package sent to Air Express
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShipModalStep('rates')
+                      setShipPackageError(null)
+                    }}
+                    className="text-[11px] font-bold text-white/50 hover:text-white"
+                  >
+                    ← Change service
+                  </button>
+                </div>
+
+                <p className="text-xs text-white/55 leading-relaxed mb-4">
+                  {shipPackage.packageSource === 'catalog'
+                    ? shipPackage.missingDimensions
+                      ? 'Weight comes from the product catalog. Size is still missing for this product, so fill it in before shipping.'
+                      : 'Weight and size come from the product catalog. Change anything that does not match this parcel.'
+                    : shipPackage.weightFromProducts
+                      ? 'Weight starts from Shopify grams × quantity. Change it if this parcel is different.'
+                      : 'This product has no saved weight, so set the real weight and size before shipping.'}
+                </p>
+
+                <div className="space-y-2 mb-4">
+                  {shipPackage.items.map((item, index) => (
+                    <div
+                      key={`${item.sku}-${index}`}
+                      className="grid grid-cols-[1fr_88px] gap-3 items-center rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-white truncate">{item.title}</p>
+                        <p className="text-[11px] text-white/45 mt-0.5">
+                          {item.catalogNote
+                            ? item.catalogNote
+                            : `${item.sku ? `SKU ${item.sku}` : 'No SKU'}${item.grams > 0 ? ` · ${item.grams} g each` : ' · weight not on product'}`}
+                        </p>
+                      </div>
+                      <label className="block">
+                        <span className="text-[10px] uppercase tracking-wide text-white/40">Qty</span>
+                        <input
+                          inputMode="numeric"
+                          value={item.quantity === 0 ? '' : String(item.quantity)}
+                          onChange={(event) => updateShipItemQuantity(index, event.target.value)}
+                          className="mt-1 h-8 w-full rounded-lg border border-white/10 bg-[#0e121a] px-2 text-sm font-semibold text-white outline-none focus:border-sky-400"
+                        />
+                      </label>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+                  {(
+                    [
+                      ['weight', 'Weight (kg)'],
+                      ['length', 'Length (cm)'],
+                      ['breadth', 'Breadth (cm)'],
+                      ['height', 'Height (cm)'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <label key={key} className="block">
+                      <span className="text-[10px] uppercase tracking-wide text-white/40">{label}</span>
+                      <input
+                        inputMode="decimal"
+                        value={shipPackage[key]}
+                        onChange={(event) => {
+                          const value = event.target.value.replace(/[^\d.]/g, '')
+                          setShipPackage((current) =>
+                            current
+                              ? {
+                                  ...current,
+                                  [key]: value,
+                                  weightTouched: key === 'weight' ? true : current.weightTouched,
+                                }
+                              : current,
+                          )
+                        }}
+                        className="mt-1 h-9 w-full rounded-lg border border-white/10 bg-[#0e121a] px-2.5 text-sm font-semibold text-white outline-none focus:border-sky-400"
+                      />
+                    </label>
+                  ))}
+                </div>
+
+                {shipPackageError && (
+                  <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-300 mb-4">
+                    {shipPackageError}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={resetShipModal}
+                    disabled={actionLoadingOrderId === activeCourierOrder.id}
+                    className="flex-1 py-2.5 rounded-xl border border-white/10 text-xs font-bold text-white/70 hover:bg-white/5 disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={actionLoadingOrderId === activeCourierOrder.id}
+                    onClick={() => {
+                      const option = shipCourierOptions.find((row) => row.id === selectedShipOptionId)
+                      void handleShipViaAirExpress(
+                        activeCourierOrder.id,
+                        option?.serviceType || selectedShipOptionId,
+                      )
+                    }}
+                    className="ship-cta flex-1 min-h-10 px-3 py-2.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-[13px] font-semibold disabled:opacity-50"
+                  >
+                    {shipLoadingProvider === 'air_express' ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        Shipping…
+                      </>
+                    ) : (
+                      <>
+                        <Plane className="w-3.5 h-3.5" />
                         Confirm & Ship
                       </>
                     )}

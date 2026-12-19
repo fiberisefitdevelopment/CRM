@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
 import {
@@ -19,12 +20,15 @@ import {
   Megaphone,
   ListTodo,
   BadgeCheck,
+  Users,
   PackageCheck,
+  Boxes,
   ClipboardList,
   MapPin,
   Phone,
 } from 'lucide-react'
-import { isCareExecutiveRole, isAgvaHealthUser } from '@/src/utils/accessControl'
+import { isCareExecutiveRole, isAgvaHealthUser, isVytalixLead, isVytalixOwner, isVytalixTicketStaff, isVytalixUser } from '@/src/utils/accessControl'
+import { VYTALIX_OWNER_DESIGNATION, displayVytalixName, vytalixRoleLabel } from '@/src/utils/vytalixTickets'
 import { useAuth } from '@/lib/auth'
 
 const menuItems = [
@@ -32,6 +36,7 @@ const menuItems = [
   { icon: ShoppingBag,    label: 'Orders', href: '/orders' },
   { icon: BadgeCheck,    label: 'Confirmed Orders', href: '/confirmed-orders' },
   { icon: PackagePlus,   label: 'Create Order', href: '/shiprocket/create-order' },
+  { icon: Boxes,         label: 'Product Catalog', href: '/product-catalog' },
   { icon: Headphones,    label: 'Customer Service', href: '/customer-service' },
   { icon: TrendingUp,    label: 'Sales Analytics', href: '/sales-dashboard' },
   { icon: MapPin,        label: 'RTO by Pincode', href: '/analytics/rto-pincodes' },
@@ -50,10 +55,30 @@ const agvaMenuItems = [
   { icon: ShieldCheck, label: 'Audit Logs', href: '/agva/audit-logs' },
 ]
 
+const vytalixMenuItems = [
+  { icon: ClipboardList, label: 'Tickets', href: '/vytalix/tickets' },
+  { icon: Headphones, label: 'Customer Service', href: '/customer-service/dashboard' },
+  { icon: Users, label: 'Teams', href: '/vytalix/teams' },
+  { icon: ShieldCheck, label: 'Audit Logs', href: '/vytalix/audit-logs' },
+]
+
 export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false)
+  const [tip, setTip] = useState<{ label: string; top: number; left: number } | null>(null)
   const pathname = usePathname()
   const { user, logout } = useAuth()
+
+  const showTip = (label: string, target: HTMLElement) => {
+    if (!collapsed) return
+    const rect = target.getBoundingClientRect()
+    setTip({
+      label,
+      top: rect.top + rect.height / 2,
+      left: rect.right + 10,
+    })
+  }
+
+  const hideTip = () => setTip(null)
 
   const handleLogout = async () => {
     try {
@@ -75,6 +100,7 @@ export function Sidebar() {
   }, [])
 
   const handleToggle = () => {
+    hideTip()
     const nextCollapsed = !collapsed
     setCollapsed(nextCollapsed)
     localStorage.setItem('sidebar_collapsed', String(nextCollapsed))
@@ -88,6 +114,17 @@ export function Sidebar() {
   const visibleMenuItems = (() => {
     if (isAgvaHealthUser(user?.email)) {
       return agvaMenuItems
+    }
+    if (isVytalixUser(user?.email)) {
+      return vytalixMenuItems.filter((item) => {
+        if (item.label === 'Teams') {
+          return isVytalixLead(user?.email, user?.role)
+        }
+        if (item.label === 'Customer Service') {
+          return !isVytalixTicketStaff(user?.role)
+        }
+        return true
+      })
     }
     return menuItems.filter((item) => {
     if (isCareExecutiveRole(user?.role)) {
@@ -136,7 +173,7 @@ export function Sidebar() {
             </div>
             <div className="flex flex-col leading-none">
               <span className="font-extrabold text-sm tracking-tight" style={{ color: 'var(--foreground)' }}>
-                {isAgvaHealthUser(user?.email) ? 'Agva Health Tech' : 'Fiberise Fit'}
+                {isAgvaHealthUser(user?.email) ? 'Agva Health Tech' : isVytalixUser(user?.email) ? 'Vytalix' : 'Fiberise Fit'}
               </span>
               {user && (
                 <span
@@ -146,7 +183,7 @@ export function Sidebar() {
                       : 'bg-neutral-100 text-neutral-700'
                   }`}
                 >
-                  {user.role.replace('_', ' ')}
+                  {isVytalixUser(user.email) ? vytalixRoleLabel(user.role) : user.role.replace('_', ' ')}
                 </span>
               )}
             </div>
@@ -167,7 +204,11 @@ export function Sidebar() {
           onClick={handleToggle}
           className="p-1.5 rounded-lg transition-all hover:scale-110"
           style={{ color: 'var(--foreground-muted)' }}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          onMouseEnter={(event) => showTip(collapsed ? 'Expand sidebar' : 'Collapse sidebar', event.currentTarget)}
+          onMouseLeave={hideTip}
+          onFocus={(event) => showTip(collapsed ? 'Expand sidebar' : 'Collapse sidebar', event.currentTarget)}
+          onBlur={hideTip}
         >
           {collapsed ? (
             <Menu className="w-4 h-4" />
@@ -187,7 +228,7 @@ export function Sidebar() {
               key={index}
               href={item.href}
               prefetch={false}
-              title={collapsed ? item.label : undefined}
+              aria-label={item.label}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all group relative ${
                 active
                   ? 'sidebar-active font-semibold'
@@ -206,17 +247,21 @@ export function Sidebar() {
                     }
               }
               onMouseEnter={(e) => {
+                showTip(item.label, e.currentTarget)
                 if (!active) {
                   (e.currentTarget as HTMLElement).style.backgroundColor = 'var(--sidebar-hover-bg)'
                   ;(e.currentTarget as HTMLElement).style.color = 'var(--foreground)'
                 }
               }}
               onMouseLeave={(e) => {
+                hideTip()
                 if (!active) {
                   (e.currentTarget as HTMLElement).style.backgroundColor = 'transparent'
                   ;(e.currentTarget as HTMLElement).style.color = 'var(--sidebar-text)'
                 }
               }}
+              onFocus={(e) => showTip(item.label, e.currentTarget)}
+              onBlur={hideTip}
             >
               {/* Active left indicator */}
               {active && (
@@ -232,7 +277,7 @@ export function Sidebar() {
       </nav>
 
       {/* ── Super Admin IP HUD ── */}
-      {user?.role === 'super_admin' && !isAgvaHealthUser(user.email) && (
+      {user?.role === 'super_admin' && !isAgvaHealthUser(user.email) && !isVytalixUser(user.email) && (
         <div className="px-3 py-2">
           {!collapsed ? (
             <div className="p-3 rounded-xl border relative overflow-hidden select-none"
@@ -276,19 +321,39 @@ export function Sidebar() {
       <div className="p-3 border-t select-none" style={{ borderColor: 'var(--sidebar-border)' }}>
         {!collapsed && user && (
           <div className="px-3 py-2 mb-2 rounded-lg" style={{ backgroundColor: 'var(--sidebar-hover-bg)' }}>
-            <p className="text-xs font-semibold truncate" style={{ color: 'var(--foreground)' }}>
-              {user.email}
-            </p>
-            <p className="text-[10px] capitalize" style={{ color: 'var(--foreground-muted)' }}>
-              {user.role.replace('_', ' ')}
-            </p>
+            {isVytalixUser(user.email) ? (
+              <>
+                <p className="text-xs font-semibold truncate" style={{ color: 'var(--foreground)' }}>
+                  {displayVytalixName(user.name, user.email, user.role) || user.email}
+                </p>
+                <p className="text-[10px]" style={{ color: 'var(--foreground-muted)' }}>
+                  {isVytalixOwner(user.email, user.role) ? VYTALIX_OWNER_DESIGNATION : vytalixRoleLabel(user.role)}
+                </p>
+                <p className="text-[10px] truncate mt-0.5" style={{ color: 'var(--foreground-muted)' }}>
+                  {user.email}
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="text-xs font-semibold truncate" style={{ color: 'var(--foreground)' }}>
+                  {user.email}
+                </p>
+                <p className="text-[10px] capitalize" style={{ color: 'var(--foreground-muted)' }}>
+                  {user.role.replace('_', ' ')}
+                </p>
+              </>
+            )}
           </div>
         )}
         <button
           type="button"
           onClick={handleLogout}
           className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all text-red-500 hover:bg-red-500/10 cursor-pointer text-left focus:outline-none"
-          title={collapsed ? 'Sign out' : undefined}
+          aria-label="Sign out"
+          onMouseEnter={(event) => showTip('Sign out', event.currentTarget)}
+          onMouseLeave={hideTip}
+          onFocus={(event) => showTip('Sign out', event.currentTarget)}
+          onBlur={hideTip}
         >
           <LogOut className="w-[18px] h-[18px] flex-shrink-0" />
           {!collapsed && <span className="text-sm font-medium">Sign Out</span>}
@@ -303,6 +368,24 @@ export function Sidebar() {
           </button>
         )}
       </div>
+      {tip && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              role="tooltip"
+              className="pointer-events-none fixed z-[90] -translate-y-1/2 rounded-lg border px-2.5 py-1.5 text-xs font-semibold shadow-lg"
+              style={{
+                top: tip.top,
+                left: tip.left,
+                backgroundColor: 'var(--card)',
+                borderColor: 'var(--border)',
+                color: 'var(--foreground)',
+              }}
+            >
+              {tip.label}
+            </div>,
+            document.body,
+          )
+        : null}
     </aside>
   )
 }

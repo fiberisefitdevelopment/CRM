@@ -1,3 +1,67 @@
+/** Vytalix accounts — customer-service monitoring only. */
+export const VYTALIX_HOME = '/vytalix/tickets'
+export const VYTALIX_EMAIL_SUFFIX = '@vytalix.in'
+
+const VYTALIX_MONITOR_PREFIXES = [
+  '/customer-service/dashboard',
+  '/customer-service/call-history',
+  '/customer-service/recordings',
+]
+
+export function isVytalixUser(email?: string | null): boolean {
+  const normalized = String(email || '')
+    .toLowerCase()
+    .trim()
+  return normalized.endsWith(VYTALIX_EMAIL_SUFFIX)
+}
+
+export type CallCompany = 'vytalix' | 'fiberise'
+
+/** Which company a signed-in user belongs to. Everyone else is Fiberise. */
+export function companyForEmail(email?: string | null): CallCompany {
+  return isVytalixUser(email) ? 'vytalix' : 'fiberise'
+}
+
+export function isVytalixOwner(email?: string | null, role?: string | null): boolean {
+  return isVytalixUser(email) && role === 'super_admin'
+}
+
+export function isVytalixManager(role?: string | null): boolean {
+  return role === 'manager'
+}
+
+/** Owner or manager — team performance and member access. */
+export function isVytalixLead(email?: string | null, role?: string | null): boolean {
+  return isVytalixOwner(email, role) || isVytalixManager(role)
+}
+
+/** Field staff: tickets only (view + act). */
+export function isVytalixTicketStaff(role?: string | null): boolean {
+  return role === 'service_engineer' || role === 'sales_executive'
+}
+
+export function canStartTicketComment(_role?: string | null): boolean {
+  return true
+}
+
+export function isVytalixApiAllowed(pathname: string, role?: string | null): boolean {
+  if (pathname === '/api/auth/me') return true
+  if (pathname.startsWith('/api/auth/login')) return true
+  if (pathname.startsWith('/api/auth/logout')) return true
+  if (pathname.startsWith('/api/auth/refresh')) return true
+  if (isVytalixTicketStaff(role)) {
+    if (pathname === '/api/vytalix/tickets' || pathname.startsWith('/api/vytalix/tickets/')) return true
+    if (pathname === '/api/vytalix/engineers') return true
+    if (pathname === '/api/vytalix/directory') return true
+    if (pathname === '/api/vytalix/notifications' || pathname.startsWith('/api/vytalix/notifications/')) return true
+    if (pathname === '/api/vytalix/audit-logs' || pathname.startsWith('/api/vytalix/audit-logs/')) return true
+    return false
+  }
+  if (pathname === '/api/customer-service' || pathname.startsWith('/api/customer-service/')) return true
+  if (pathname === '/api/vytalix' || pathname.startsWith('/api/vytalix/')) return true
+  return false
+}
+
 /** Agva Health Tech accounts — isolated workspace (no Fiberise CRM data). */
 export const AGVA_HEALTH_HOME = '/agva/calls'
 
@@ -69,6 +133,9 @@ export function homePathForUser(
   role?: string | null,
 ): string {
   if (isAgvaHealthUser(email)) return AGVA_HEALTH_HOME
+  if (isVytalixUser(email)) {
+    return VYTALIX_HOME
+  }
   return homePathForRole(role)
 }
 
@@ -91,6 +158,22 @@ export function isPathAllowedForUser(
   if (isAgvaHealthUser(email)) {
     return AGVA_ALLOWED_PREFIXES.some(
       (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    )
+  }
+  if (isVytalixUser(email)) {
+    if (pathname === '/vytalix/teams' || pathname.startsWith('/vytalix/teams/')) {
+      return isVytalixLead(email, role)
+    }
+    if (pathname === '/vytalix/performance' || pathname.startsWith('/vytalix/performance/')) {
+      return isVytalixLead(email, role)
+    }
+    if (pathname === '/vytalix/audit-logs' || pathname.startsWith('/vytalix/audit-logs/')) return true
+    if (pathname === '/vytalix/notifications' || pathname.startsWith('/vytalix/notifications/')) return true
+    if (pathname === '/vytalix/tickets' || pathname.startsWith('/vytalix/tickets/')) return true
+    if (isVytalixTicketStaff(role)) return false
+    if (pathname === '/customer-service' || pathname === '/vytalix') return true
+    return VYTALIX_MONITOR_PREFIXES.some(
+      (page) => pathname === page || pathname.startsWith(`${page}/`),
     )
   }
   return isPathAllowedForRole(role, pathname)

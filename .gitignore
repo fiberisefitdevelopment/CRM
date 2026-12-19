@@ -34,6 +34,7 @@ yarn-error.log*
 .care-tasks-cache.json
 .care-tasks-active-cache.json
 .shiprocket-phones.json
+.product-shipping-catalog.json
 .order-notes.json
 .care-order-tags.json
 /exports/

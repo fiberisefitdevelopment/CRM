@@ -235,10 +235,11 @@ async function fetchRestCatalog(status: string): Promise<ShopifyCatalogVariant[]
   return variants
 }
 
-async function fetchGraphqlCatalog(): Promise<ShopifyCatalogVariant[] | null> {
+async function fetchGraphqlCatalog(includeArchived = false): Promise<ShopifyCatalogVariant[] | null> {
+  const productQuery = includeArchived ? '' : '-status:archived'
   const query = `
-    query CareCatalog($cursor: String) {
-      products(first: 100, after: $cursor, query: "-status:archived") {
+    query CareCatalog($cursor: String, $query: String) {
+      products(first: 100, after: $cursor, query: $query) {
         pageInfo { hasNextPage endCursor }
         nodes {
           id
@@ -266,7 +267,7 @@ async function fetchGraphqlCatalog(): Promise<ShopifyCatalogVariant[] | null> {
 
   while (pages < 30) {
     pages += 1
-    const payload = JSON.stringify({ query, variables: { cursor } })
+    const payload = JSON.stringify({ query, variables: { cursor, query: productQuery } })
     const res: Response = await fetch(
       `https://${SHOP_DOMAIN}/admin/api/${GRAPHQL_VERSION}/graphql.json`,
       {
@@ -322,30 +323,42 @@ function dedupeVariants(list: ShopifyCatalogVariant[]) {
   )
 }
 
-/** Active, unlisted, and draft product variants for the care create-order picker. */
-export async function listShopifyCatalogVariants(): Promise<ShopifyCatalogVariant[]> {
-  const now = Date.now()
-  if (productsCache && now - productsCache.at < PRODUCTS_TTL_MS) {
-    return productsCache.variants
-  }
+let fullCatalogCache: { at: number; variants: ShopifyCatalogVariant[] } | null = null
 
+async function loadShopifyCatalog(includeArchived: boolean): Promise<ShopifyCatalogVariant[]> {
   assertShopifyConfigured()
 
   let variants: ShopifyCatalogVariant[] = []
-  const fromGraphql = await fetchGraphqlCatalog().catch(() => null)
+  const fromGraphql = await fetchGraphqlCatalog(includeArchived).catch(() => null)
   if (fromGraphql && fromGraphql.length) {
     variants = fromGraphql
   } else {
-    const [active, draft, unlisted] = await Promise.all([
+    const [active, draft, unlisted, archived] = await Promise.all([
       fetchRestCatalog('active'),
       fetchRestCatalog('draft').catch(() => []),
       fetchRestCatalog('unlisted').catch(() => []),
+      includeArchived ? fetchRestCatalog('archived').catch(() => []) : Promise.resolve([]),
     ])
-    variants = [...active, ...draft, ...unlisted]
+    variants = [...active, ...draft, ...unlisted, ...archived]
   }
 
-  const unique = dedupeVariants(variants)
-  productsCache = { at: now, variants: unique }
+  return dedupeVariants(variants)
+}
+
+/** Active, unlisted, and draft product variants for the care create-order picker. */
+export async function listShopifyCatalogVariants(
+  options?: { includeArchived?: boolean },
+): Promise<ShopifyCatalogVariant[]> {
+  const includeArchived = Boolean(options?.includeArchived)
+  const now = Date.now()
+  const cache = includeArchived ? fullCatalogCache : productsCache
+  if (cache && now - cache.at < PRODUCTS_TTL_MS) {
+    return cache.variants
+  }
+
+  const unique = await loadShopifyCatalog(includeArchived)
+  if (includeArchived) fullCatalogCache = { at: now, variants: unique }
+  else productsCache = { at: now, variants: unique }
   return unique
 }
 

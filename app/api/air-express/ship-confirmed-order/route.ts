@@ -10,6 +10,7 @@ import {
 import {
   buildAayshOrderFromShopify,
   defaultAayshPickupSchedule,
+  type AayshShipPackageInput,
 } from '@/src/services/orders/buildAayshOrderFromShopify'
 import { storePhone, storePhoneByChannel } from '@/src/services/phoneStore'
 
@@ -86,6 +87,39 @@ export async function POST(req: NextRequest) {
       process.env.AAYSH_EXPRESS_PICKUP_LOCATION?.trim() ||
       'Primary'
 
+    let shipPackage: AayshShipPackageInput | undefined
+    if (body.package) {
+      const weight = Number(body.package.weight)
+      const length = Number(body.package.length)
+      const breadth = Number(body.package.breadth)
+      const height = Number(body.package.height)
+      const items = Array.isArray(body.package.items) ? body.package.items : []
+      if (!(weight > 0) || !(length > 0) || !(breadth > 0) || !(height > 0)) {
+        return NextResponse.json(
+          { error: 'Weight and dimensions must be greater than 0.' },
+          { status: 400 },
+        )
+      }
+      if (!items.length) {
+        return NextResponse.json(
+          { error: 'Add at least one item before shipping.' },
+          { status: 400 },
+        )
+      }
+      shipPackage = {
+        weight,
+        length,
+        breadth,
+        height,
+        items: items.map((item: any) => ({
+          title: String(item?.title || 'Product'),
+          sku: String(item?.sku || ''),
+          quantity: Math.max(1, Math.floor(Number(item?.quantity) || 1)),
+          price: String(item?.price ?? '0'),
+        })),
+      }
+    }
+
     const serviceTypeRaw = String(body.serviceType || body.service_type || 'surface')
       .trim()
       .toLowerCase()
@@ -120,7 +154,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (!shipmentId) {
-      const payload = buildAayshOrderFromShopify(order, pickupLocation)
+      const payload = buildAayshOrderFromShopify(order, pickupLocation, shipPackage)
       try {
         createResult = await createAayshOrder(payload)
         externalOrderId = createResult?.order_id || externalOrderId
@@ -158,7 +192,7 @@ export async function POST(req: NextRequest) {
             '',
         ).trim()
         if (!pincode) {
-          const payload = buildAayshOrderFromShopify(order, pickupLocation)
+          const payload = buildAayshOrderFromShopify(order, pickupLocation, shipPackage)
           const { updateAayshDeliveryLocation } = await import(
             '@/src/services/aayshExpressClient'
           )
