@@ -26,8 +26,9 @@ import {
   ClipboardList,
   MapPin,
   Phone,
+  Stethoscope,
 } from 'lucide-react'
-import { isCareExecutiveRole, isAgvaHealthUser, isVytalixLead, isVytalixOwner, isVytalixTicketStaff, isVytalixUser } from '@/src/utils/accessControl'
+import { canViewConsultations, isNutritionistRole, isCareExecutiveRole, isAgvaHealthUser, isVytalixLead, isVytalixOwner, isVytalixTicketStaff, isVytalixUser } from '@/src/utils/accessControl'
 import { VYTALIX_OWNER_DESIGNATION, displayVytalixName, vytalixRoleLabel } from '@/src/utils/vytalixTickets'
 import { useAuth } from '@/lib/auth'
 
@@ -41,6 +42,7 @@ const menuItems = [
   { icon: TrendingUp,    label: 'Sales Analytics', href: '/sales-dashboard' },
   { icon: MapPin,        label: 'RTO by Pincode', href: '/analytics/rto-pincodes' },
   { icon: Route,         label: 'Customer Journey', href: '/crm/customer-journeys' },
+  { icon: Stethoscope,   label: 'Consultations', href: '/nutritionist' },
   { icon: Plane,         label: 'Air Express', href: '/air-express' },
   { icon: Megaphone,     label: 'Meta Analytics', href: '/meta-analytics' },
   { icon: Bell,          label: 'Advertisements', href: '/notifications' },
@@ -127,6 +129,12 @@ export function Sidebar() {
       })
     }
     return menuItems.filter((item) => {
+    if (isNutritionistRole(user?.role)) {
+      return item.label === 'Consultations'
+    }
+    if (item.label === 'Consultations') {
+      return canViewConsultations(user?.role)
+    }
     if (isCareExecutiveRole(user?.role)) {
       return (
         item.label === 'Order Status' ||

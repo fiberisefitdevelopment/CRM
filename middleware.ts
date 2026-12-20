@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { jwtVerify } from 'jose'
-import { isAgvaHealthApiAllowed, isAgvaHealthUser } from '@/src/utils/accessControl'
+import { isAgvaHealthApiAllowed, isAgvaHealthUser, isNutritionistApiAllowed, isNutritionistRole } from '@/src/utils/accessControl'
 
 function getAccessSecret(): Uint8Array {
   const secret =
@@ -22,7 +22,7 @@ function extractBearer(req: NextRequest): string | null {
 
 async function verifyAccessToken(
   token: string,
-): Promise<{ valid: boolean; email?: string }> {
+): Promise<{ valid: boolean; email?: string; role?: string }> {
   if (!token || (token.includes(':') && !token.startsWith('eyJ'))) {
     return { valid: false }
   }
@@ -43,7 +43,7 @@ async function verifyAccessToken(
           ? payload.exp * 1000
           : 0
     if (!expiresAt || Date.now() > expiresAt) return { valid: false }
-    return { valid: true, email }
+    return { valid: true, email, role }
   } catch {
     return { valid: false }
   }
@@ -108,6 +108,10 @@ export async function middleware(req: NextRequest) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
+  if (isNutritionistRole(verified.role) && !isNutritionistApiAllowed(pathname)) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+
   return NextResponse.next()
 }
 
@@ -129,6 +133,8 @@ export const config = {
     '/products/:path*',
     '/user/:path*',
     '/crm/:path*',
+    '/nutritionist',
+    '/nutritionist/:path*',
     '/agva',
     '/agva/:path*',
     '/login',

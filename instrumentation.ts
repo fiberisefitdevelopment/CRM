@@ -13,5 +13,12 @@ export async function register() {
     // const { initScheduler } = await import('@/src/jobs/initScheduler');
     // initScheduler();
     console.log('📌 Journey scheduler background cron job is disabled');
+
+    // Consultation reminders + feedback (website endpoint), every 15 minutes.
+    const { consultationSchedulerEnabled, startConsultationScheduler } = await import(
+      '@/src/jobs/consultationScheduler'
+    );
+    if (consultationSchedulerEnabled()) startConsultationScheduler();
+    else console.log('📌 Consultation scheduler is off (set CONSULT_SCHEDULER_ENABLED=1 to turn it on)');
   }
 }

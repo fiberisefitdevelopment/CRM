@@ -94,6 +94,11 @@ export async function seedAdminUser(): Promise<void> {
       careExecutive: true,
     })
 
+    // Nutritionist: consultations workspace only. Change this password after first login.
+    await seedUserIfMissing('nutritionist@fiberisefit.com', 'nutritionist@1234', 'nutritionist', {
+      syncRole: true,
+    })
+
     const agvaDefaultPassword = 'agva@1234'
     await seedUserIfMissing('abhi@agvahealthtech.com', agvaDefaultPassword, 'care_executive', {
       syncRole: true,

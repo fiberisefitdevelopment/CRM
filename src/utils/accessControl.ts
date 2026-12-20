@@ -124,7 +124,28 @@ export function roleSatisfiesRequired(
   return actual === required
 }
 
+/** Nutritionist: consultations workspace only (appointments + customers). */
+export const NUTRITIONIST_HOME = '/nutritionist'
+
+const NUTRITIONIST_ALLOWED_PREFIXES = ['/nutritionist', '/api/nutritionist', '/api/auth']
+
+export function isNutritionistRole(role?: string | null): boolean {
+  return role === 'nutritionist'
+}
+
+/** Who may open the consultations workspace. */
+export function canViewConsultations(role?: string | null): boolean {
+  return isNutritionistRole(role) || isAdminRole(role)
+}
+
+export function isNutritionistApiAllowed(pathname: string): boolean {
+  return NUTRITIONIST_ALLOWED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  )
+}
+
 export function homePathForRole(role?: string | null): string {
+  if (isNutritionistRole(role)) return NUTRITIONIST_HOME
   return isCareExecutiveRole(role) ? CARE_EXEC_HOME : '/order-status'
 }
 
@@ -141,6 +162,10 @@ export function homePathForUser(
 
 /** Pages / APIs a care executive may open. Everything else is blocked. */
 export function isPathAllowedForRole(role: string | undefined | null, pathname: string): boolean {
+  if (isNutritionistRole(role)) return isNutritionistApiAllowed(pathname)
+  if (pathname === NUTRITIONIST_HOME || pathname.startsWith(`${NUTRITIONIST_HOME}/`)) {
+    return canViewConsultations(role)
+  }
   if (!isCareExecutiveRole(role)) return true
   // Full order detail in a new tab (not the Orders list)
   if (pathname.startsWith('/orders/') && pathname !== '/orders/') return true
